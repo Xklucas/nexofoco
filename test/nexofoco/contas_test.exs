@@ -1,0 +1,33 @@
+defmodule NexoFoco.ContasTest do
+  use NexoFoco.DataCase, async: true
+
+  import NexoFoco.ContasFixtures
+
+  alias NexoFoco.Contas
+
+  describe "buscar_usuario/1" do
+    test "acha o usuário pelo id" do
+      usuario = usuario_fixture()
+
+      assert Contas.buscar_usuario(usuario.id).id == usuario.id
+    end
+
+    test "devolve nil para id inexistente ou nil" do
+      assert Contas.buscar_usuario(-1) == nil
+      assert Contas.buscar_usuario(nil) == nil
+    end
+  end
+
+  describe "usuario_demonstracao/0" do
+    test "é o primeiro usuário criado" do
+      primeiro = usuario_fixture()
+      _segundo = usuario_fixture()
+
+      assert Contas.usuario_demonstracao().id == primeiro.id
+    end
+
+    test "é nil com o banco vazio" do
+      assert Contas.usuario_demonstracao() == nil
+    end
+  end
+end

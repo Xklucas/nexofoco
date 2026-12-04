@@ -1,13 +1,23 @@
 <Layouts.app flash={@flash} ativo={:salas} script="sala.js">
   <a href={~p"/salas"} class="back-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg>Minhas salas</a>
 
-  <%!-- Nome, tema, código e tempos são trocados por sala.js de acordo com a sala aberta --%>
-  <div class="page-heading">
+  <%!-- A sala vem do banco (SalaController.show). Os atributos data-* passam os mesmos
+       dados para o sala.js, que monta o cronômetro com eles. --%>
+  <div
+    class="page-heading"
+    id="dados-sala"
+    data-codigo={@sala.codigo}
+    data-nome={@sala.nome}
+    data-tema={@sala.tema}
+    data-foco={@sala.foco_min}
+    data-intervalo={@sala.intervalo_min}
+    data-ciclos={@sala.ciclos}
+  >
     <div>
-      <h1 id="nome-sala">Revisão de Cálculo II</h1><p id="tema-sala">Matemática</p>
+      <h1 id="nome-sala">{@sala.nome}</h1><p id="tema-sala">{@sala.tema}</p>
     </div>
     <div class="invite-code">
-      <span>CÓDIGO DA SALA</span><strong id="codigo-sala">NX4K7Q</strong>
+      <span>CÓDIGO DA SALA</span><strong id="codigo-sala">{@sala.codigo}</strong>
     </div>
   </div>
 
@@ -49,7 +59,7 @@
           r="4"
         /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg><div>
           <strong>Convide seu grupo</strong><p>
-            Compartilhe o código <strong id="codigo-convite">NX4K7Q</strong>
+            Compartilhe o código <strong id="codigo-convite">{@sala.codigo}</strong>
             com quem vai estudar com você.
           </p>
         </div>
@@ -59,11 +69,11 @@
           cx="12"
           cy="12"
           r="9"
-        /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg><strong id="config-foco">25 min</strong>
+        /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg><strong id="config-foco">{@sala.foco_min} min</strong>
         de foco</span>
-        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Zm12 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2" /></svg><strong id="config-intervalo">5 min</strong>
+        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Zm12 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2" /></svg><strong id="config-intervalo">{@sala.intervalo_min} min</strong>
         de intervalo</span>
-        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2" /></svg><strong id="config-ciclos">4</strong>
+        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2" /></svg><strong id="config-ciclos">{@sala.ciclos}</strong>
         ciclos</span>
       </div>
       <div class="lobby-start">
@@ -133,8 +143,8 @@
         /><circle class="ring-progress" id="anel" cx="160" cy="160" r="143" /></svg>
         <div class="timer-center">
           <span class="timer-phase" id="fase-relogio">FOCO</span>
-          <strong id="relogio">25:00</strong>
-          <span id="texto-ciclo">Ciclo 1 de 4</span>
+          <strong id="relogio">{String.pad_leading(to_string(@sala.foco_min), 2, "0")}:00</strong>
+          <span id="texto-ciclo">Ciclo 1 de {@sala.ciclos}</span>
         </div>
       </div>
       <div class="cycle-dots" id="bolinhas-ciclos"></div>
