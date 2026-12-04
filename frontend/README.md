@@ -4,6 +4,10 @@ Salas de estudo colaborativo com ciclos de foco e pausa. Projeto da disciplina I
 
 Grupo: Otávio Silva Bitencourt · Mateus José Dias · Lucas Carvalho de Góes
 
+> **Esta pasta é a versão estática original e serve só como referência.** O site agora é servido pelo Phoenix:
+> o CSS, o JavaScript e as imagens foram copiados para `priv/static/`, e o HTML virou templates em
+> `lib/nexofoco_web/controllers/*_html/`. Mudanças feitas aqui não aparecem no site. Veja o `README.md` da raiz.
+
 Front-end feito só com **HTML, CSS e JavaScript**, como nas aulas da Unidade 2. Não tem servidor, framework,
 instalação nem etapa de build.
 

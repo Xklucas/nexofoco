@@ -1,0 +1,96 @@
+<Layouts.app flash={@flash} ativo={:salas} script="criar.js">
+  <a href={~p"/salas"} class="back-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg>Minhas salas</a>
+  <div class="page-heading">
+    <div>
+      <h1>Criar sala</h1>
+    </div>
+  </div>
+
+  <%!-- Validado por criar.js. Os campos com name vão na URL: /sala?nome=...&tema=...&foco=...&intervalo=...&ciclos=... --%>
+  <form id="form-criar" class="create-grid" action={~p"/sala"} method="get" novalidate>
+    <section class="panel form-panel">
+      <div class="panel-title">
+        <span class="icon-tile green"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
+          cx="9"
+          cy="7"
+          r="4"
+        /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg></span><div>
+          <h2>Sala</h2>
+        </div>
+      </div>
+      <label class="field">
+        Nome da sala
+        <input
+          id="nome-sala"
+          name="nome"
+          placeholder="Ex.: Revisão de Cálculo II"
+          maxlength="70"
+        />
+        <span class="field-error" id="erro-nome"></span>
+      </label>
+      <label class="field">
+        Tema de estudo
+        <select id="tema-sala" name="tema">
+          <option>Estudo em grupo</option>
+          <option>Matemática</option>
+          <option>Computação</option>
+          <option>Leitura</option>
+          <option>Preparação para provas</option>
+          <option>Idiomas</option>
+        </select>
+      </label>
+      <hr />
+      <div>
+        <h2>Ritmo</h2>
+      </div>
+      <div class="preset-grid">
+        <button type="button" class="preset selected"><strong>Clássico</strong><span>25 / 5 min</span></button>
+        <button type="button" class="preset"><strong>Foco profundo</strong><span>50 / 10 min</span></button>
+        <button type="button" class="preset"><strong>Sem pressa</strong><span>45 / 15 min</span></button>
+      </div>
+      <div class="time-fields">
+        <label class="field"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Tempo de foco<div class="unit-input">
+          <input id="foco" name="foco" type="number" min="1" max="120" value="25" /><span>minutos</span>
+        </div></label>
+        <label class="field"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Zm12 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2"/></svg>Tempo de intervalo<div class="unit-input">
+          <input id="intervalo" name="intervalo" type="number" min="1" max="30" value="5" /><span>minutos</span>
+        </div></label>
+      </div>
+      <div class="cycles-row">
+        <div><strong>Ciclos</strong></div>
+        <div class="stepper">
+          <button type="button" id="menos-ciclos" aria-label="Diminuir ciclos">−</button>
+          <span id="contador-ciclos">4</span>
+          <button type="button" id="mais-ciclos" aria-label="Aumentar ciclos">+</button>
+        </div>
+        <%!-- Campo invisível: guarda o número de ciclos para ser enviado junto com o formulário --%>
+        <input type="hidden" id="ciclos" name="ciclos" value="4" />
+      </div>
+      <span class="field-error" id="erro-tempos"></span>
+    </section>
+
+    <aside class="panel preview-panel">
+      <span class="eyebrow">PRÉVIA</span>
+      <div>
+        <div class="preview-orbit">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg><strong id="previa-total">1h 55min</strong><span>no total</span>
+        </div>
+        <%!-- Os blocos de foco e intervalo são criados pelo JavaScript --%>
+        <div class="timeline" id="linha-do-tempo"></div>
+        <div class="timeline-labels">
+          <span><i class="dot green"></i><span id="previa-focos">4 focos de 25 min</span></span>
+          <span><i class="dot peach"></i><span id="previa-intervalos">3 intervalos de 5 min</span></span>
+        </div>
+        <hr />
+        <div class="preview-details">
+          <span>Tempo total de foco<strong id="previa-foco-total">1h 40min</strong></span>
+        </div>
+      </div>
+      <button class="btn btn-primary full" type="submit">Criar sala<svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      ><path d="M5 12h14m-5-5 5 5-5 5" /></svg></button>
+    </aside>
+  </form>
+</Layouts.app>

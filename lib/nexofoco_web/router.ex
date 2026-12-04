@@ -17,7 +17,19 @@ defmodule NexoFocoWeb.Router do
   scope "/", NexoFocoWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    get "/", AcessoController, :new
+    get "/dashboard", DashboardController, :index
+
+    get "/salas", SalaController, :index
+    get "/criar", SalaController, :new
+    get "/entrar", SalaController, :entrar
+    get "/sala", SalaController, :show
+
+    get "/historico", SessaoController, :index
+    get "/resumo", SessaoController, :show
+
+    get "/estatisticas", EstatisticaController, :index
+    get "/configuracoes", ConfiguracaoController, :edit
   end
 
   # Other scopes may use custom stacks.
