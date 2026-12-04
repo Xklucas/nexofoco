@@ -1,5 +1,8 @@
 import Config
 
+# Nos testes o hash de senha usa 1 rodada em vez de 160 mil: fica inseguro, mas rápido.
+config :pbkdf2_elixir, :rounds, 1
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used

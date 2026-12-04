@@ -96,8 +96,16 @@ Se aparecer um erro de autenticação, como `password authentication failed` ou 
 ### Rodar
 
 ```bash
-mix setup        # dependências, banco (nexofoco_dev) e esbuild
+mix setup        # dependências, banco (nexofoco_dev) com os dados de exemplo e esbuild
 mix phx.server   # http://localhost:4000
+```
+
+Outros comandos do banco:
+
+```bash
+mix ecto.migrate                 # aplica as migrations novas depois de um git pull
+mix run priv/repo/seeds.exs      # recria os dados de exemplo que faltarem
+mix ecto.reset                   # apaga o banco e cria tudo de novo (pare o servidor antes)
 ```
 
 Em desenvolvimento, `http://localhost:4000/dev/dashboard` abre o LiveDashboard, que mostra os processos da aplicação.
@@ -106,8 +114,9 @@ Em desenvolvimento, `http://localhost:4000/dev/dashboard` abre o LiveDashboard, 
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `lib/nexofoco/` | O sistema: acesso ao banco (`Repo`) e, nas próximas etapas, as regras de contas, salas e sessões. |
+| `lib/nexofoco/` | O sistema: os contextos `Contas`, `Salas` e `Sessoes`, os schemas e o `Repo`. |
 | `lib/nexofoco_web/` | A interface web: router, controllers, templates e layouts. |
+| `priv/repo/` | As migrations (`migrations/`) e os dados de exemplo (`seeds.exs`). |
 | `priv/static/` | CSS (`css/`), JavaScript (`js/`) e imagens (`images/`) servidos como arquivos. |
 | `test/` | Testes ExUnit. |
 | `frontend/` | A versão estática original, só como referência. O site **não** usa esses arquivos. |
@@ -121,7 +130,8 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 | `/salas` | `SalaController.index` | `sala_html/index` | `salas.js` |
 | `/criar` | `SalaController.new` | `sala_html/new` | `criar.js` |
 | `/entrar` | `SalaController.entrar` | `sala_html/entrar` | `entrar.js` |
-| `/sala` | `SalaController.show` | `sala_html/show` | `sala.js` |
+| `/salas/:codigo` | `SalaController.show` | `sala_html/show` | `sala.js` |
+| `/sala` | `SalaController.ponte` | — | — |
 | `/historico` | `SessaoController.index` | `sessao_html/index` | `historico.js` |
 | `/resumo` | `SessaoController.show` | `sessao_html/show` | `resumo.js` |
 | `/estatisticas` | `EstatisticaController.index` | `estatistica_html/index` | — |
@@ -129,7 +139,39 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 
 "Sessão" no código é sempre a sessão de estudo. O login fica com o `AcessoController`.
 
-As URLs ainda são as mesmas da versão estática (`/sala?codigo=NX4K7Q`), porque os scripts leem os dados da query string. Elas passam para o formato REST (`/salas/:codigo`) quando cada recurso começar a usar o banco.
+A sala fica em `/salas/:codigo` e vem do banco. `/sala` é só uma ponte para os formulários de entrar e de criar sala, que ainda enviam `GET /sala?...`: com código, redireciona para `/salas/:codigo`. Ela sai quando esses formulários passarem a fazer POST (issues #9 e #10). O resumo ainda lê os dados da query string (`/resumo?nome=...`) até a issue #12.
+
+No `router.ex`, as rotas ficam em blocos comentados, um por frente do plano. Cada pessoa mexe no seu bloco, para os merges não se atropelarem.
+
+### Banco de dados
+
+| Tabela | Schema | O que guarda |
+| --- | --- | --- |
+| `usuarios` | `Contas.Usuario` | Nome, e-mail único, hash da senha (`Pbkdf2`) e cor do avatar. |
+| `salas` | `Salas.Sala` | Nome, tema, minutos de foco e de intervalo, ciclos, código de convite único e anfitrião. |
+| `sessoes` | `Sessoes.Sessao` | Uma sessão que já terminou: início, fim, motivo (`concluida` ou `encerrada`), ciclos feitos e planejados, fases puladas e segundos de foco. |
+| `participacoes` | `Sessoes.Participacao` | Quem estudou em cada sessão. |
+| `metas` | `Sessoes.Meta` | A meta de cada pessoa numa sessão, feita ou não. |
+
+Controllers e LiveViews não usam o `Repo` direto: chamam as funções dos contextos. Estas são o contrato entre as frentes, então mudar o nome ou o retorno de uma delas quebra o trabalho de outra pessoa:
+
+```elixir
+NexoFoco.Salas.criar_sala(anfitriao, attrs)          # {:ok, %Sala{}} | {:error, changeset}
+NexoFoco.Salas.buscar_por_codigo(codigo)             # %Sala{} | nil (aceita minúsculas e espaços)
+NexoFoco.Salas.listar_salas(usuario)                 # [%Sala{}] que criou ou em que estudou
+
+NexoFoco.Sessoes.registrar_sessao(sala, resultado)   # {:ok, %Sessao{}} | {:error, changeset}
+NexoFoco.Sessoes.listar_sessoes(usuario)             # [%Sessao{}], mais recentes primeiro
+NexoFoco.Sessoes.buscar_sessao!(id)                  # %Sessao{} com sala, metas e participantes
+```
+
+O formato de `resultado` está na documentação de `registrar_sessao/2`, em `lib/nexofoco/sessoes.ex`.
+
+Toda página recebe `@usuario_atual` (um `%NexoFoco.Contas.Usuario{}`), colocado por `NexoFocoWeb.UsuarioAtual`: como plug nos controllers e com `on_mount` nas LiveViews.
+
+**Dados de exemplo:** o `seeds.exs` cria três contas com a senha `12345678` (`lucas@nexofoco.test`, `otavio@nexofoco.test` e `mateus@nexofoco.test`), as salas `NX4K7Q`, `ED5B9T` e `LC2W8M` e seis sessões nos últimos dias.
+
+**Modo demonstração:** enquanto o login não existe, `@usuario_atual` é o primeiro usuário do banco (Lucas). Para ver o site como outra pessoa, acrescente `?como=ID` a qualquer página, por exemplo `/dashboard?como=2`. A escolha fica guardada na sessão do navegador. Para testar a sala com duas pessoas, use uma janela anônima para a segunda. O modo demonstração sai com a issue #5.
 
 ### Layouts
 
@@ -155,13 +197,19 @@ mix test test/nexofoco_web/controllers/sala_controller_test.exs:30 # o teste da 
 mix precommit    # antes de cada commit: compila tratando aviso como erro, formata e testa
 ```
 
-Há um arquivo de teste por controller em `test/nexofoco_web/controllers/` e um `describe` por rota. Os testes procuram elementos-chave da página, como o `id` de um formulário ou o item ativo do menu, e não textos longos que mudam com facilidade.
+Há um arquivo de teste por contexto em `test/nexofoco/` e um por controller em `test/nexofoco_web/controllers/`, com um `describe` por função ou por rota. Os testes das páginas procuram elementos-chave, como o `id` de um formulário ou o item ativo do menu, e não textos longos que mudam com facilidade.
+
+Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuario_fixture/1`, `sala_fixture/1` (aceita `anfitriao:` e um `codigo:` fixo) e `sessao_fixture/2`. Cada teste roda numa transação que é desfeita no fim, então um teste não vê os dados de outro.
 
 | Arquivo | O que verifica |
 | --- | --- |
+| `contas_test.exs` | Buscar usuário e o usuário do modo demonstração. |
+| `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém. |
+| `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
+| `usuario_atual_test.exs` | O `@usuario_atual` do modo demonstração, o `?como=ID` e o `on_mount`. |
 | `acesso_controller_test.exs` | A tela de acesso abre com o título padrão e sem a barra lateral. |
 | `dashboard_controller_test.exs` | O menu marca "Visão geral", e o `comum.js` carrega antes do script da página. |
-| `sala_controller_test.exs` | As quatro telas de salas e, na sala, as janelas de confirmação (slot `<:janelas>`). |
+| `sala_controller_test.exs` | As telas de salas; a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente; e a ponte `/sala`. |
 | `sessao_controller_test.exs` | Histórico com o menu certo e o resumo da sessão. |
 | `estatistica_controller_test.exs` | O menu marca "Estatísticas", e a página não carrega script próprio. |
 | `configuracao_controller_test.exs` | O formulário do perfil, com "Configurações" marcado no menu. |
@@ -171,6 +219,6 @@ Quando criar uma tela nova, siga esta ordem: rota no `router.ex`, ação no cont
 
 ### O que ainda é simulado
 
-- Os dados das páginas ainda estão escritos nos templates: o usuário "Lucas Góes", as salas de exemplo e as estatísticas. Eles vão passar a vir do banco.
+- Fora a sala (`/salas/:codigo`), os dados das páginas ainda estão escritos nos templates: o usuário "Lucas Góes", as listas de salas, o histórico e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
 - A sala e o cronômetro rodam só no navegador, pelo `sala.js`. A sincronização entre participantes depende do back-end em tempo real.

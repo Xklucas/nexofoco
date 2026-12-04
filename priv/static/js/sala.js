@@ -6,37 +6,19 @@ const ICONE_LIXEIRA = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
 
 // Parte 1 - Qual sala abrir
 
-// Salas de exemplo (as mesmas dos cartões em salas.html)
-const salas = [
-    { codigo: "NX4K7Q", nome: "Revisão de Cálculo II", tema: "Matemática", foco: 25, intervalo: 5, ciclos: 4, meta: "Resolver a lista de integrais" },
-    { codigo: "ED5B9T", nome: "Estruturas de Dados", tema: "Computação", foco: 50, intervalo: 10, ciclos: 3, meta: "Revisar árvores e grafos" },
-    { codigo: "LC2W8M", nome: "Leitura & café", tema: "Leitura", foco: 45, intervalo: 10, ciclos: 2, meta: "Ler 20 páginas" }
-];
+// Os dados da sala vêm do servidor, nos atributos data-* de #dados-sala (veja sala_html/show.html.heex).
+// Sem código, a sala veio do formulário "Criar sala" e ainda não está salva no banco:
+// o código é sorteado aqui até a B1 (#9) passar a criar a sala no servidor.
+const dadosSala = document.querySelector("#dados-sala").dataset;
 
-// Os dados da sala chegam pela URL, enviados pelos formulários com method="get":
-//   sala.html?codigo=NX4K7Q                                    → "Entrar com código" ou cartão de uma sala
-//   sala.html?nome=...&tema=...&foco=...&intervalo=...&ciclos=... → formulário "Criar sala"
-const parametros = new URLSearchParams(window.location.search);
-
-let sala = salas[0];
-
-salas.forEach(function (salaDaLista) {
-    if (salaDaLista.codigo === parametros.get("codigo")) {
-        sala = salaDaLista;
-    }
-});
-
-if (parametros.get("nome") !== null) {
-    sala = {
-        codigo: gerarCodigo(),
-        nome: parametros.get("nome"),
-        tema: parametros.get("tema"),
-        foco: Number(parametros.get("foco")),
-        intervalo: Number(parametros.get("intervalo")),
-        ciclos: Number(parametros.get("ciclos")),
-        meta: ""
-    };
-}
+const sala = {
+    codigo: dadosSala.codigo || gerarCodigo(),
+    nome: dadosSala.nome,
+    tema: dadosSala.tema,
+    foco: Number(dadosSala.foco),
+    intervalo: Number(dadosSala.intervalo),
+    ciclos: Number(dadosSala.ciclos)
+};
 
 // Código de convite: 6 letras ou números sorteados (sem I, O, 0 e 1, que se confundem)
 function gerarCodigo() {
@@ -62,10 +44,6 @@ document.querySelector("#config-ciclos").textContent = sala.ciclos;
 // Parte 2 - Minhas metas (a mesma lista aparece no lobby e na sessão ao vivo)
 
 let metas = [];
-
-if (sala.meta !== "") {
-    metas.push({ titulo: sala.meta, feita: false });
-}
 
 // Otávio e Mateus têm uma meta cada, ainda não concluída
 const METAS_DOS_OUTROS = 2;

@@ -8,28 +8,53 @@ defmodule NexoFocoWeb.Router do
     plug :put_root_layout, html: {NexoFocoWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    # @usuario_atual em toda página (modo demonstração até a A2, #5)
+    plug NexoFocoWeb.UsuarioAtual
   end
 
   pipeline :api do
     plug :accepts, ["json"]
   end
 
+  # As rotas estão em blocos, um por frente do plano (issues #3 a #19), para que
+  # cada pessoa mexa só no seu bloco e os merges não se atropelem.
+
+  # Páginas públicas
   scope "/", NexoFocoWeb do
     pipe_through :browser
 
+    # Frente A · Contas e acesso
     get "/", AcessoController, :new
-    get "/dashboard", DashboardController, :index
+    # A1 (#4): post "/cadastro" e post "/acesso"
+    # A2 (#5): delete "/acesso"
+  end
 
+  # Páginas internas. A A2 (#5) acrescenta aqui o plug que exige login.
+  scope "/", NexoFocoWeb do
+    pipe_through :browser
+
+    # Frente A · Contas e acesso
+    get "/configuracoes", ConfiguracaoController, :edit
+
+    # Frente B · Salas, histórico e estatísticas
+    # Rotas fixas como /salas/nova (B1, #9) ficam acima de /salas/:codigo, da Frente C:
+    # o router testa as rotas em ordem, e "nova" também casaria com :codigo.
+    get "/dashboard", DashboardController, :index
     get "/salas", SalaController, :index
     get "/criar", SalaController, :new
     get "/entrar", SalaController, :entrar
-    get "/sala", SalaController, :show
-
     get "/historico", SessaoController, :index
     get "/resumo", SessaoController, :show
-
     get "/estatisticas", EstatisticaController, :index
-    get "/configuracoes", ConfiguracaoController, :edit
+    # Ponte para os formulários que ainda enviam GET /sala; sai com a B1 (#9) e a B2 (#10)
+    get "/sala", SalaController, :ponte
+
+    # Frente C · Sala ao vivo
+    # A C2 (#15) troca esta rota por:
+    #   live_session :sala, on_mount: NexoFocoWeb.UsuarioAtual do
+    #     live "/salas/:codigo", SalaLive
+    #   end
+    get "/salas/:codigo", SalaController, :show
   end
 
   # Other scopes may use custom stacks.
