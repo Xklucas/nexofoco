@@ -3,13 +3,22 @@
 /deps/
 /cover/
 /doc/
-/erl_crash.dump
-/*.ez
+/.fetch
+/tmp/
+erl_crash.dump
+*.ez
 /*.beam
-/priv/static/assets/
+nexofoco-*.tar
+
+# Saida do esbuild e do phx.digest
+# (o CSS escrito a mao em priv/static/assets/ continua no git)
+/priv/static/assets/js/
 /priv/static/cache_manifest.json
+
+# Node.js, caso seja usado
 /assets/node_modules/
 /node_modules/
+npm-debug.log
 
 # Ambiente local e credenciais
 .env
@@ -22,6 +31,8 @@ Thumbs.db
 *.log
 *.swp
 
-# Configuracoes locais dos editores
+# Configuracoes locais dos editores e language servers
 .idea/
 .vscode/
+.elixir_ls/
+.expert/

@@ -2,7 +2,7 @@
 
 Salas de estudo colaborativo com ciclos de foco e pausa sincronizados em tempo real.
 
-Projeto acadêmico da disciplina **INF321**, definido na entrega **F0 - Definição do Tema do Sistema Web**. Este repositório inicia o versionamento do projeto com a documentação do escopo; a implementação será desenvolvida nas próximas etapas.
+Projeto acadêmico da disciplina **INF321**, definido na entrega **F0 - Definição do Tema do Sistema Web**. O front-end estático foi feito primeiro, em `frontend/`, e agora é servido por uma aplicação Phoenix na raiz do repositório. Veja [Desenvolvimento](#desenvolvimento) para rodar o projeto.
 
 ## Problema e objetivo
 
@@ -72,4 +72,105 @@ O fluxo principal deverá permitir criar uma sala, reunir participantes, executa
 
 ## Desenvolvimento
 
-As instruções de instalação e execução serão adicionadas quando a aplicação Phoenix for iniciada.
+### Requisitos
+
+- Elixir 1.19 e Erlang/OTP 26 ou mais novos, com o Hex (`mix local.hex`).
+- PostgreSQL rodando em `localhost`, com o usuário `postgres` e a senha `postgres`. São os valores que o `config/dev.exs` usa.
+
+Se o seu PostgreSQL já tem outra senha para o usuário `postgres`, defina `postgres` com:
+
+```bash
+psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'postgres';"
+```
+
+No Linux, se esse comando pedir uma senha que você não sabe, rode como o usuário do sistema `postgres`: `sudo -u postgres psql -c "..."`. No Windows, o instalador do PostgreSQL pede a senha do usuário `postgres` durante a instalação. Basta usar `postgres`.
+
+Para conferir a conexão antes de rodar o projeto (a senha pedida é `postgres`):
+
+```bash
+psql -h localhost -U postgres -c "SELECT 1;"
+```
+
+Se aparecer um erro de autenticação, como `password authentication failed` ou `Ident authentication failed`, confira a senha e, no arquivo `pg_hba.conf` do PostgreSQL, se as conexões `host` usam autenticação por senha (`scram-sha-256` ou `md5`).
+
+### Rodar
+
+```bash
+mix setup        # dependências, banco (nexofoco_dev) e esbuild
+mix phx.server   # http://localhost:4000
+```
+
+Em desenvolvimento, `http://localhost:4000/dev/dashboard` abre o LiveDashboard, que mostra os processos da aplicação.
+
+### Onde fica cada coisa
+
+| Pasta | Conteúdo |
+| --- | --- |
+| `lib/nexofoco/` | O sistema: acesso ao banco (`Repo`) e, nas próximas etapas, as regras de contas, salas e sessões. |
+| `lib/nexofoco_web/` | A interface web: router, controllers, templates e layouts. |
+| `priv/static/` | CSS (`css/`), JavaScript (`js/`) e imagens (`images/`) servidos como arquivos. |
+| `test/` | Testes ExUnit. |
+| `frontend/` | A versão estática original, só como referência. O site **não** usa esses arquivos. |
+
+As páginas são separadas **por recurso**: um controller por recurso, uma ação por tela e um template por ação, em `lib/nexofoco_web/controllers/<recurso>_html/<ação>.html.heex`.
+
+| Rota | Controller e ação | Template | Script da página |
+| --- | --- | --- | --- |
+| `/` | `AcessoController.new` | `acesso_html/new` | `acesso.js` |
+| `/dashboard` | `DashboardController.index` | `dashboard_html/index` | `entrar.js` |
+| `/salas` | `SalaController.index` | `sala_html/index` | `salas.js` |
+| `/criar` | `SalaController.new` | `sala_html/new` | `criar.js` |
+| `/entrar` | `SalaController.entrar` | `sala_html/entrar` | `entrar.js` |
+| `/sala` | `SalaController.show` | `sala_html/show` | `sala.js` |
+| `/historico` | `SessaoController.index` | `sessao_html/index` | `historico.js` |
+| `/resumo` | `SessaoController.show` | `sessao_html/show` | `resumo.js` |
+| `/estatisticas` | `EstatisticaController.index` | `estatistica_html/index` | — |
+| `/configuracoes` | `ConfiguracaoController.edit` | `configuracao_html/edit` | `configuracoes.js` |
+
+"Sessão" no código é sempre a sessão de estudo. O login fica com o `AcessoController`.
+
+As URLs ainda são as mesmas da versão estática (`/sala?codigo=NX4K7Q`), porque os scripts leem os dados da query string. Elas passam para o formato REST (`/salas/:codigo`) quando cada recurso começar a usar o banco.
+
+### Layouts
+
+- `components/layouts/root.html.heex` tem o `<head>` comum a todas as páginas. O título da aba vem do `page_title` que o controller passa no `render`.
+- `Layouts.app`, em `components/layouts.ex`, é a casca das páginas internas: barra lateral, topo, janela de ajuda e scripts. A tela de acesso não usa essa casca. Cada template começa assim:
+
+```heex
+<Layouts.app flash={@flash} ativo={:salas} script="sala.js">
+  ...conteúdo da página...
+  <:janelas>...janelas (modais) próprias da página...</:janelas>
+</Layouts.app>
+```
+
+- `ativo` diz qual item do menu fica marcado: `:dashboard`, `:salas`, `:historico`, `:estatisticas` ou `:configuracoes`.
+- `script` é o arquivo da página em `priv/static/js/`. A casca carrega o `comum.js` antes dele, porque os scripts das páginas usam funções do `comum.js`.
+
+### Testes
+
+```bash
+mix test                                                  # todos
+mix test test/nexofoco_web/controllers/sala_controller_test.exs   # um arquivo
+mix test test/nexofoco_web/controllers/sala_controller_test.exs:30 # o teste da linha 30
+mix precommit    # antes de cada commit: compila tratando aviso como erro, formata e testa
+```
+
+Há um arquivo de teste por controller em `test/nexofoco_web/controllers/` e um `describe` por rota. Os testes procuram elementos-chave da página, como o `id` de um formulário ou o item ativo do menu, e não textos longos que mudam com facilidade.
+
+| Arquivo | O que verifica |
+| --- | --- |
+| `acesso_controller_test.exs` | A tela de acesso abre com o título padrão e sem a barra lateral. |
+| `dashboard_controller_test.exs` | O menu marca "Visão geral", e o `comum.js` carrega antes do script da página. |
+| `sala_controller_test.exs` | As quatro telas de salas e, na sala, as janelas de confirmação (slot `<:janelas>`). |
+| `sessao_controller_test.exs` | Histórico com o menu certo e o resumo da sessão. |
+| `estatistica_controller_test.exs` | O menu marca "Estatísticas", e a página não carrega script próprio. |
+| `configuracao_controller_test.exs` | O formulário do perfil, com "Configurações" marcado no menu. |
+| `error_html_test.exs`, `error_json_test.exs` | As páginas de erro, geradas pelo Phoenix. |
+
+Quando criar uma tela nova, siga esta ordem: rota no `router.ex`, ação no controller do recurso, template em `<recurso>_html/` e um teste no arquivo de teste do controller.
+
+### O que ainda é simulado
+
+- Os dados das páginas ainda estão escritos nos templates: o usuário "Lucas Góes", as salas de exemplo e as estatísticas. Eles vão passar a vir do banco.
+- O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
+- A sala e o cronômetro rodam só no navegador, pelo `sala.js`. A sincronização entre participantes depende do back-end em tempo real.

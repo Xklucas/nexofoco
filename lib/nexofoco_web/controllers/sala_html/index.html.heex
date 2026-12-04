@@ -1,0 +1,172 @@
+<Layouts.app flash={@flash} ativo={:salas} script="salas.js">
+  <div class="page-heading">
+    <div>
+      <h1>Minhas salas</h1>
+    </div>
+    <a href={~p"/criar"} class="btn btn-primary"><svg
+      class="icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    ><path d="M12 5v14M5 12h14"/></svg>Nova sala</a>
+  </div>
+
+  <div class="list-toolbar">
+    <%!-- O value de cada botão é a classe que o cartão da sala precisa ter para aparecer (ver salas.js) --%>
+    <div class="filter-tabs">
+      <button class="selected" value="todas">Todas as salas</button>
+      <button value="sala-lobby">No lobby</button>
+      <button value="sala-ao-vivo">Em sessão</button>
+      <button value="sala-concluida">Concluídas</button>
+    </div>
+    <label class="search-input"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle
+      cx="10.5"
+      cy="10.5"
+      r="6.5"
+    /><path d="m16 16 5 5" /></svg><input
+      id="busca-sala"
+      placeholder="Buscar uma sala"
+      aria-label="Buscar sala"
+    /></label>
+  </div>
+
+  <div class="empty-state escondido" id="salas-vazio">
+    <span class="empty-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
+      cx="9"
+      cy="7"
+      r="4"
+    /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg></span>
+    <h3>Nenhuma sala encontrada</h3>
+    <a href={~p"/criar"} class="btn btn-primary">Criar sala</a>
+  </div>
+  <div class="rooms-grid">
+    <article class="room-card sala-lobby">
+      <div class="room-card-top">
+        <span class="icon-tile large peach"><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><path d="M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></svg></span><span class="badge neutral">No lobby</span>
+      </div>
+      <h3>Leitura &amp; café</h3>
+      <p class="room-subject">Leitura</p>
+      <div class="room-config">
+        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>45 / 10 min</span><span><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg>2 ciclos</span>
+      </div>
+      <div class="room-card-footer">
+        <div class="avatar-stack">
+          <span class="avatar small green">LG</span><span class="avatar small peach">OB</span><span class="avatar small purple">MD</span><span>3 pessoas</span>
+        </div>
+        <a
+          class="icon-btn room-arrow"
+          href={~p"/sala?codigo=LC2W8M"}
+          aria-label="Abrir Leitura &amp; café"
+        ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
+      </div>
+    </article>
+    <article class="room-card sala-lobby">
+      <div class="room-card-top">
+        <span class="icon-tile large purple"><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18" /></svg></span><span class="badge neutral">No lobby</span>
+      </div>
+      <h3>Estruturas de Dados</h3>
+      <p class="room-subject">Computação</p>
+      <div class="room-config">
+        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>50 / 10 min</span><span><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg>3 ciclos</span>
+      </div>
+      <div class="room-card-footer">
+        <div class="avatar-stack">
+          <span class="avatar small green">LG</span><span class="avatar small peach">OB</span><span class="avatar small purple">MD</span><span>3 pessoas</span>
+        </div>
+        <a
+          class="icon-btn room-arrow"
+          href={~p"/sala?codigo=ED5B9T"}
+          aria-label="Abrir Estruturas de Dados"
+        ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
+      </div>
+    </article>
+    <article class="room-card sala-lobby">
+      <div class="room-card-top">
+        <span class="icon-tile large green"><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
+          cx="12"
+          cy="12"
+          r="1"
+        /></svg></span><span class="badge neutral">No lobby</span>
+      </div>
+      <h3>Revisão de Cálculo II</h3>
+      <p class="room-subject">Matemática</p>
+      <div class="room-config">
+        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>25 / 5 min</span><span><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg>4 ciclos</span>
+      </div>
+      <div class="room-card-footer">
+        <div class="avatar-stack">
+          <span class="avatar small green">LG</span><span class="avatar small peach">OB</span><span class="avatar small purple">MD</span><span>3 pessoas</span>
+        </div>
+        <a
+          class="icon-btn room-arrow"
+          href={~p"/sala?codigo=NX4K7Q"}
+          aria-label="Abrir Revisão de Cálculo II"
+        ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
+      </div>
+    </article>
+    <article class="room-card sala-concluida">
+      <div class="room-card-top">
+        <span class="icon-tile large green"><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
+          cx="9"
+          cy="7"
+          r="4"
+        /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg></span><span class="badge neutral">Concluída</span>
+      </div>
+      <h3>Física I: véspera da prova</h3>
+      <p class="room-subject">Preparação para provas</p>
+      <div class="room-config">
+        <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>50 / 10 min</span><span><svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        ><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg>3 ciclos</span>
+      </div>
+      <div class="room-card-footer">
+        <div class="avatar-stack">
+          <span class="avatar small green">LG</span><span class="avatar small peach">OB</span><span class="avatar small purple">MD</span><span>3 pessoas</span>
+        </div>
+        <a
+          class="icon-btn room-arrow"
+          href={
+            ~p"/resumo?nome=Física+I:+véspera+da+prova&data=30+de+setembro+às+20:00&motivo=concluida&foco=9000&duracao=10200&ciclos=3&planejados=3&puladas=0&meta_feita=Refazer+a+lista+de+cinemática&meta_feita=Revisar+as+leis+de+Newton"
+          }
+          aria-label="Abrir Física I: véspera da prova"
+        ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
+      </div>
+    </article>
+  </div>
+
+  <div class="inline-invite">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Tem um código?<a
+      class="text-link"
+      href={~p"/entrar"}
+    >Entrar com código<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
+  </div>
+</Layouts.app>
