@@ -1,0 +1,14 @@
+<%!-- Uma meta no resumo: check verde se foi concluída, alvo cinza se ficou pendente --%>
+<%= if @meta.concluida do %>
+  <p class="finished-goal">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>{@meta.titulo}
+  </p>
+<% else %>
+  <p>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
+        cx="12"
+        cy="12"
+        r="1"
+      /></svg>{@meta.titulo}
+  </p>
+<% end %>

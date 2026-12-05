@@ -1,17 +1,15 @@
-<Layouts.app flash={@flash} ativo={:salas} script="resumo.js">
+<Layouts.app flash={@flash} ativo={:historico}>
   <a href={~p"/historico"} class="back-link"><svg
     class="icon"
     viewBox="0 0 24 24"
     aria-hidden="true"
   ><path d="M19 12H5m5-5-5 5 5 5"/></svg>Histórico</a>
 
-  <%!-- O conteúdo abaixo é um exemplo. Quando a página recebe dados na URL (vindos da sala ou do histórico),
-       resumo.js troca os textos pelos valores recebidos. --%>
   <div class="summary-hero">
     <span class="summary-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></span>
-    <h1 id="resumo-nome">Revisão de Cálculo II</h1>
-    <p id="resumo-data">10 de outubro às 15:30</p>
-    <span class="badge green" id="resumo-motivo">Sessão concluída</span>
+    <h1 id="resumo-nome">{@sessao.sala.nome}</h1>
+    <p id="resumo-data">{data_por_extenso(@sessao.iniciada_em)}</p>
+    <span class="badge green" id="resumo-motivo">{motivo(@sessao.motivo)}</span>
   </div>
 
   <div class="stats-grid summary-stats">
@@ -20,32 +18,42 @@
         cx="12"
         cy="12"
         r="9"
-      /><path d="M12 7v5l3 2" /></svg></span><strong class="stat-value" id="resumo-foco">1h 40min</strong><p>
-        Tempo de foco
-      </p>
+      /><path d="M12 7v5l3 2" /></svg></span>
+      <strong class="stat-value" id="resumo-foco">
+        {formatar_duracao(@sessao.foco_segundos)}
+      </strong>
+      <p>Tempo de foco</p>
     </article>
     <article class="stat-card">
-      <span class="icon-tile green"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2" /></svg></span><strong class="stat-value"><span id="resumo-ciclos">4</span><small id="resumo-planejados"> / 4</small></strong><p>
-        Ciclos completos
-      </p>
+      <span class="icon-tile green"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2" /></svg></span>
+      <strong class="stat-value">
+        <span id="resumo-ciclos">{@sessao.ciclos_concluidos}</span>
+        <small id="resumo-planejados">/ {@sessao.ciclos_planejados}</small>
+      </strong>
+      <p>Ciclos completos</p>
     </article>
     <article class="stat-card">
       <span class="icon-tile green"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle
         cx="12"
         cy="12"
         r="9"
-      /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg></span><strong class="stat-value"><span id="resumo-metas">2</span><small id="resumo-metas-total"> / 4</small></strong><p>
-        Metas do grupo
-      </p>
+      /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg></span>
+      <strong class="stat-value">
+        <span id="resumo-metas">{concluidas(@sessao.metas)}</span>
+        <small id="resumo-metas-total">/ {length(@sessao.metas)}</small>
+      </strong>
+      <p>Metas do grupo</p>
     </article>
     <article class="stat-card">
       <span class="icon-tile green"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
         cx="9"
         cy="7"
         r="4"
-      /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg></span><strong class="stat-value">3</strong><p>
-        Participantes
-      </p>
+      /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg></span>
+      <strong class="stat-value" id="resumo-participantes">
+        {length(@sessao.participantes)}
+      </strong>
+      <p>Participantes</p>
     </article>
   </div>
 
@@ -54,46 +62,26 @@
       <div class="section-heading">
         <h2>Metas por participante</h2>
       </div>
-      <div class="summary-person">
-        <span class="avatar green perfil-avatar">LG</span>
-        <div>
-          <strong>Lucas Góes (você)</strong>
-          <div id="minhas-metas">
-            <p class="finished-goal">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Revisar o conteúdo
-            </p>
-            <p class="finished-goal">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Resolver exercícios
-            </p>
+      <%= for {participante, metas} <- metas_por_participante(@sessao) do %>
+        <div class="summary-person" id={"participante-#{participante.id}"}>
+          <span class={"avatar #{participante.cor}"}>{iniciais(participante.nome)}</span>
+          <div>
+            <strong>{participante.nome}{if participante.id == @usuario_atual.id, do: " (você)"}</strong>
+            <%= for meta <- metas do %>
+              <.meta meta={meta} />
+            <% end %>
+            <%= if metas == [] do %>
+              <p>Nenhuma meta registrada.</p>
+            <% end %>
           </div>
+          <span class="badge neutral">{contagem_de_metas(metas)}</span>
         </div>
-        <span class="badge neutral" id="contagem-minhas-metas">2/2</span>
-      </div>
-      <div class="summary-person">
-        <span class="avatar peach">OB</span>
-        <div>
-          <strong>Otávio Bitencourt</strong>
-          <p>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Revisar as anotações da aula
-          </p>
-        </div>
-        <span class="badge neutral">0/1</span>
-      </div>
-      <div class="summary-person">
-        <span class="avatar purple">MD</span>
-        <div>
-          <strong>Mateus Dias</strong>
-          <p>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Finalizar os exercícios
-          </p>
-        </div>
-        <span class="badge neutral">0/1</span>
-      </div>
+      <% end %>
     </section>
     <aside class="summary-note panel">
       <div class="preview-details">
-        <span>Duração da sessão<strong id="resumo-duracao">1h 55min</strong></span>
-        <span>Fases puladas<strong id="resumo-puladas">0</strong></span>
+        <span>Duração da sessão<strong id="resumo-duracao">{formatar_duracao(duracao(@sessao))}</strong></span>
+        <span>Fases puladas<strong id="resumo-puladas">{@sessao.fases_puladas}</strong></span>
       </div>
       <a class="btn btn-primary full" href={~p"/criar"}>Estudar novamente<svg
         class="icon"

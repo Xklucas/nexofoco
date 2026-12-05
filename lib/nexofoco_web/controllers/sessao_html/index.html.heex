@@ -27,148 +27,20 @@
 
   <section class="panel history-panel">
     <div class="section-heading">
-      <h2>Sessões</h2><span class="badge neutral" id="contagem-sessoes">9 sessões</span>
+      <h2>Sessões</h2>
+      <span class="badge neutral" id="contagem-sessoes">{contagem_de_sessoes(@sessoes)}</span>
     </div>
-    <div class="empty-state escondido" id="historico-vazio">
+    <%!-- Aparece de cara para quem ainda não tem sessões; depois, o historico.js mostra ou esconde conforme o filtro --%>
+    <div
+      class={if @sessoes == [], do: "empty-state", else: "empty-state escondido"}
+      id="historico-vazio"
+    >
       <span class="empty-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2" /></svg></span><h3>
         Nenhuma sessão encontrada
       </h3>
     </div>
-    <%!-- As classes ultimos-7 e ultimos-30 indicam o período de cada sessão (usadas pelo filtro em historico.js) --%>
-    <a
-      class="session-row ultimos-30 ultimos-7"
-      href={
-        ~p"/resumo?nome=Revisão+de+Cálculo+II&data=10+de+outubro+às+15:30&motivo=concluida&foco=6000&duracao=6900&ciclos=4&planejados=4&puladas=0&meta_feita=Revisar+o+conteúdo&meta_feita=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>10</strong><small>out</small></span><span class="session-info"><strong>Revisão de Cálculo II</strong><span><span>1h 40min de foco</span>
-    <i>·</i> <span>4 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>2/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30 ultimos-7"
-      href={
-        ~p"/resumo?nome=Estruturas+de+Dados&data=09+de+outubro+às+19:10&motivo=concluida&foco=9000&duracao=10200&ciclos=3&planejados=3&puladas=0&meta_feita=Revisar+o+conteúdo&meta_feita=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>09</strong><small>out</small></span><span class="session-info"><strong>Estruturas de Dados</strong><span><span>2h 30min de foco</span>
-    <i>·</i> <span>3 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>2/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30 ultimos-7"
-      href={
-        ~p"/resumo?nome=Leitura+%26+café&data=08+de+outubro+às+09:20&motivo=concluida&foco=5400&duracao=6000&ciclos=2&planejados=2&puladas=0&meta_feita=Revisar+o+conteúdo&meta_pendente=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>08</strong><small>out</small></span><span class="session-info"><strong>Leitura &amp; café</strong><span><span>1h 30min de foco</span>
-    <i>·</i> <span>2 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>1/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30 ultimos-7"
-      href={
-        ~p"/resumo?nome=Revisão+de+Cálculo+II&data=07+de+outubro+às+15:30&motivo=concluida&foco=6000&duracao=6900&ciclos=4&planejados=4&puladas=0&meta_feita=Revisar+o+conteúdo&meta_feita=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>07</strong><small>out</small></span><span class="session-info"><strong>Revisão de Cálculo II</strong><span><span>1h 40min de foco</span>
-    <i>·</i> <span>4 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>2/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30 ultimos-7"
-      href={
-        ~p"/resumo?nome=Estruturas+de+Dados&data=06+de+outubro+às+19:10&motivo=concluida&foco=9000&duracao=10200&ciclos=3&planejados=3&puladas=0&meta_feita=Revisar+o+conteúdo&meta_feita=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>06</strong><small>out</small></span><span class="session-info"><strong>Estruturas de Dados</strong><span><span>2h 30min de foco</span>
-    <i>·</i> <span>3 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>2/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30 ultimos-7"
-      href={
-        ~p"/resumo?nome=Leitura+%26+café&data=05+de+outubro+às+09:20&motivo=concluida&foco=5400&duracao=6000&ciclos=2&planejados=2&puladas=0&meta_feita=Revisar+o+conteúdo&meta_pendente=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>05</strong><small>out</small></span><span class="session-info"><strong>Leitura &amp; café</strong><span><span>1h 30min de foco</span>
-    <i>·</i> <span>2 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>1/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30 ultimos-7"
-      href={
-        ~p"/resumo?nome=Revisão+de+Cálculo+II&data=04+de+outubro+às+15:30&motivo=concluida&foco=6000&duracao=6900&ciclos=4&planejados=4&puladas=0&meta_feita=Revisar+o+conteúdo&meta_feita=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>04</strong><small>out</small></span><span class="session-info"><strong>Revisão de Cálculo II</strong><span><span>1h 40min de foco</span>
-    <i>·</i> <span>4 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>2/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30"
-      href={
-        ~p"/resumo?nome=Estruturas+de+Dados&data=03+de+outubro+às+19:10&motivo=concluida&foco=9000&duracao=10200&ciclos=3&planejados=3&puladas=0&meta_feita=Revisar+o+conteúdo&meta_feita=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>03</strong><small>out</small></span><span class="session-info"><strong>Estruturas de Dados</strong><span><span>2h 30min de foco</span>
-    <i>·</i> <span>3 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>2/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
-    <a
-      class="session-row ultimos-30"
-      href={
-        ~p"/resumo?nome=Leitura+%26+café&data=02+de+outubro+às+09:20&motivo=concluida&foco=5400&duracao=6000&ciclos=2&planejados=2&puladas=0&meta_feita=Revisar+o+conteúdo&meta_pendente=Resolver+exercícios"
-      }
-    ><span class="session-date"><strong>02</strong><small>out</small></span><span class="session-info"><strong>Leitura &amp; café</strong><span><span>1h 30min de foco</span>
-    <i>·</i> <span>2 ciclos</span></span></span><span class="session-goals"><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m5 12 4 4L19 6"/></svg>1/2 metas</span><svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    ><path d="m9 5 7 7-7 7" /></svg></a>
+    <%= for sessao <- @sessoes do %>
+      <.sessao sessao={sessao} usuario={@usuario_atual} />
+    <% end %>
   </section>
 </Layouts.app>
