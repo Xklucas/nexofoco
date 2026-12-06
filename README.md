@@ -175,11 +175,11 @@ NexoFoco.Sessoes.buscar_sessao!(id)                  # %Sessao{} com sala, metas
 
 O formato de `resultado` está na documentação de `registrar_sessao/2`, em `lib/nexofoco/sessoes.ex`.
 
-Toda página recebe `@usuario_atual` (um `%NexoFoco.Contas.Usuario{}`), colocado por `NexoFocoWeb.UsuarioAtual`: como plug nos controllers e com `on_mount` nas LiveViews.
+Nas páginas internas, `@usuario_atual` é um `%NexoFoco.Contas.Usuario{}` carregado da sessão por `NexoFocoWeb.UsuarioAtual`. Sem sessão autenticada, o acesso redireciona para `/` com um aviso. Use `on_mount: NexoFocoWeb.UsuarioAtual` no `live_session` das LiveViews internas.
 
 **Dados de exemplo:** o `seeds.exs` cria três contas com a senha `12345678` (`lucas@nexofoco.test`, `otavio@nexofoco.test` e `mateus@nexofoco.test`), as salas `NX4K7Q`, `ED5B9T` e `LC2W8M` e seis sessões nos últimos dias.
 
-**Modo demonstração:** enquanto o login não existe, `@usuario_atual` é o primeiro usuário do banco (Lucas). Para ver o site como outra pessoa, acrescente `?como=ID` a qualquer página, por exemplo `/dashboard?como=2`. A escolha fica guardada na sessão do navegador. Para testar a sala com duas pessoas, use uma janela anônima para a segunda. O modo demonstração sai com a issue #5.
+Para testar a sala com duas pessoas, entre com contas distintas em navegadores separados ou use uma janela anônima para a segunda conta. O botão **Sair da conta** encerra a sessão atual.
 
 ### Layouts
 
@@ -211,11 +211,11 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 
 | Arquivo | O que verifica |
 | --- | --- |
-| `contas_test.exs` | Buscar usuário e o usuário do modo demonstração. |
+| `contas_test.exs` | Cadastro, autenticação e consulta de usuários. |
 | `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém. |
 | `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
-| `usuario_atual_test.exs` | O `@usuario_atual` do modo demonstração, o `?como=ID` e o `on_mount`. |
-| `acesso_controller_test.exs` | A tela de acesso abre com o título padrão e sem a barra lateral. |
+| `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
+| `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
 | `dashboard_controller_test.exs` | O menu marca "Visão geral", o `comum.js` carrega antes do script da página, e as três sessões mais recentes levam ao resumo. |
 | `sala_controller_test.exs` | As telas de salas; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros); a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente; e a ponte `/sala`. |
 | `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset. |
