@@ -1985,7 +1985,7 @@ input[type=number]::-webkit-inner-spin-button{
   min-height:610px;
   background:radial-gradient(ellipse at center,#f9fcf5,#fff 70%)
 }
-.on-break .timer-panel{
+.timer-panel.on-break{
   background:radial-gradient(ellipse at center,#fff8f1,#fff 70%)
 }
 .timer-top{
@@ -2106,7 +2106,7 @@ input[type=number]::-webkit-inner-spin-button{
   width:12px;
   height:12px
 }
-/* Cores do intervalo: o JavaScript coloca a classe on-break em .live-layout */
+/* Cores do intervalo: o JavaScript coloca a classe on-break em .timer-panel (#painel-relogio) */
 .on-break .phase-pill{
   background:#f7ece2;
   color:#bd8967

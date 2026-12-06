@@ -6,10 +6,9 @@ defmodule NexoFocoWeb.SalaController do
     * `new`    - Criar sala (`/salas/nova`)
     * `create` - Grava a sala nova (`POST /salas`) e abre a sala pelo código
     * `entrar` - Entrar em uma sala pelo código
-    * `show`   - A sala (`/salas/:codigo`): lobby e sessão ao vivo
     * `ponte`  - Leva o formulário antigo de entrar (`GET /sala`) para a sala
 
-  A sala (`show`) vira a LiveView `SalaLive` na C2 (#15).
+  A sala em si (`/salas/:codigo`) é a LiveView `NexoFocoWeb.SalaLive`.
   """
   use NexoFocoWeb, :controller
 
@@ -42,18 +41,6 @@ defmodule NexoFocoWeb.SalaController do
 
   def entrar(conn, _params) do
     render(conn, :entrar, page_title: "Entrar em uma sala")
-  end
-
-  def show(conn, %{"codigo" => codigo}) do
-    case Salas.buscar_por_codigo(codigo) do
-      nil ->
-        conn
-        |> put_flash(:error, "Sala não encontrada. Confira o código e tente novamente.")
-        |> redirect(to: ~p"/entrar")
-
-      sala ->
-        render(conn, :show, page_title: sala.nome, sala: sala)
-    end
   end
 
   # Ponte temporária: o formulário "Entrar com código" ainda envia GET /sala?codigo=NX4K7Q.
