@@ -22,54 +22,63 @@
         </div>
       </div>
       <div class="profile-preview">
-        <span class="avatar big green perfil-avatar">LG</span><div>
-          <strong class="perfil-nome">Lucas Góes</strong><span>lucas@exemplo.nexofoco</span>
+        <span class={["avatar big", @usuario_atual.cor]} aria-hidden="true">
+          {iniciais_do_nome(@usuario_atual.nome)}
+        </span>
+        <div>
+          <strong>{@usuario_atual.nome}</strong><span>{@usuario_atual.email}</span>
         </div>
       </div>
-      <form id="form-perfil" novalidate>
+      <.form for={@form} id="form-perfil" action={~p"/configuracoes"} method="put" novalidate>
         <label class="field">
-          Nome completo <input id="nome-perfil" name="nome" value="Lucas Góes" maxlength="60" />
-          <span id="erro-perfil" class="field-error"></span>
+          Nome completo
+          <input
+            id="nome-perfil"
+            name={@form[:nome].name}
+            value={if is_binary(@form[:nome].value), do: @form[:nome].value}
+            class={[@form[:nome].errors != [] && "invalido"]}
+            aria-describedby="erro-perfil"
+            aria-invalid={to_string(@form[:nome].errors != [])}
+            autocomplete="name"
+            maxlength="60"
+          />
+          <span id="erro-perfil" class="field-error">
+            <%= for erro <- @form[:nome].errors do %>
+              {translate_error(erro)}
+            <% end %>
+          </span>
         </label>
-        <label class="field">E-mail<input type="email" value="lucas@exemplo.nexofoco" disabled /></label>
-        <%!-- Ao escolher uma cor, configuracoes.js troca a classe de cor dos avatares --%>
-        <fieldset class="color-options">
+        <label class="field">E-mail<input type="email" value={@usuario_atual.email} disabled /></label>
+        <fieldset class="color-options" aria-describedby="erro-cor">
           <legend>Cor</legend>
-          <label class="green"><input type="radio" name="cor" value="green" checked /><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="m5 12 4 4L19 6" /></svg><span class="sr-only">Verde</span></span></label>
-          <label class="peach"><input type="radio" name="cor" value="peach" /><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="m5 12 4 4L19 6" /></svg><span class="sr-only">Pêssego</span></span></label>
-          <label class="purple"><input type="radio" name="cor" value="purple" /><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="m5 12 4 4L19 6" /></svg><span class="sr-only">Lilás</span></span></label>
-          <label class="yellow"><input type="radio" name="cor" value="yellow" /><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="m5 12 4 4L19 6" /></svg><span class="sr-only">Amarelo</span></span></label>
-          <label class="blue"><input type="radio" name="cor" value="blue" /><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="m5 12 4 4L19 6" /></svg><span class="sr-only">Azul</span></span></label>
+          <label :for={{cor, nome} <- @cores} class={cor}>
+            <input
+              type="radio"
+              name={@form[:cor].name}
+              value={cor}
+              checked={@form[:cor].value == cor}
+              aria-invalid={to_string(@form[:cor].errors != [])}
+            />
+            <span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12 4 4L19 6" />
+              </svg>
+              <span class="sr-only">{nome}</span>
+            </span>
+          </label>
         </fieldset>
-        <p class="notice escondido" id="mensagem-perfil">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Perfil atualizado!
-        </p>
-        <button class="btn btn-primary" type="submit">Salvar<svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><path d="m5 12 4 4L19 6" /></svg></button>
-      </form>
+        <span id="erro-cor" class="field-error">
+          <%= for erro <- @form[:cor].errors do %>
+            {translate_error(erro)}
+          <% end %>
+        </span>
+        <button class="btn btn-primary" type="submit">
+          Salvar
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h14m-5-5 5 5-5 5" />
+          </svg>
+        </button>
+      </.form>
     </section>
     <aside>
       <section class="panel">
