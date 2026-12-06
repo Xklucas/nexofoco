@@ -20,7 +20,6 @@ defmodule NexoFocoWeb.UsuarioAtualTest do
             ~p"/historico",
             ~p"/historico/1",
             ~p"/estatisticas",
-            ~p"/sala",
             ~p"/resumo",
             ~p"/salas/NX4K7Q"
           ] do

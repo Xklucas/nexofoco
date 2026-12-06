@@ -33,6 +33,12 @@ defmodule NexoFocoWeb.SalaControllerTest do
       assert html =~ ~s(id="form-criar")
     end
 
+    test "carrega o comum.js antes do script da página", %{conn: conn} do
+      html = conn |> get(~p"/salas/nova") |> html_response(200)
+
+      assert html =~ ~r{src="/js/comum.js".*src="/js/criar.js"}s
+    end
+
     test "abre com o ritmo Clássico e sem erros", %{conn: conn} do
       html = conn |> get(~p"/salas/nova") |> html_response(200)
 
@@ -79,14 +85,6 @@ defmodule NexoFocoWeb.SalaControllerTest do
     end
   end
 
-  describe "GET /entrar" do
-    test "mostra o formulário do código", %{conn: conn} do
-      html = conn |> get(~p"/entrar") |> html_response(200)
-
-      assert html =~ ~s(id="form-codigo")
-    end
-  end
-
   describe "GET /salas/:codigo" do
     setup do
       %{sala: sala_fixture(nome: "Estruturas de Dados", codigo: "ED5B9T", foco_min: 50)}
@@ -121,18 +119,6 @@ defmodule NexoFocoWeb.SalaControllerTest do
         |> LazyHTML.query("#flash-group #flash-error.notice.warning[role=alert] p")
 
       assert LazyHTML.text(aviso) =~ "Sala não encontrada"
-    end
-  end
-
-  describe "GET /sala (ponte para o formulário antigo de entrar)" do
-    test "com código, redireciona para /salas/:codigo", %{conn: conn} do
-      conn = get(conn, ~p"/sala?codigo=NX4K7Q")
-
-      assert redirected_to(conn) == ~p"/salas/NX4K7Q"
-    end
-
-    test "sem código, volta para Entrar", %{conn: conn} do
-      assert conn |> get(~p"/sala") |> redirected_to() == ~p"/entrar"
     end
   end
 end
