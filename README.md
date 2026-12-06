@@ -136,7 +136,8 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 | `/historico/:id` | `SessaoController.show` | `sessao_html/show` | — |
 | `/resumo` | `SessaoController.ponte` | — | — |
 | `/estatisticas` | `EstatisticaController.index` | `estatistica_html/index` | — |
-| `/configuracoes` | `ConfiguracaoController.edit` | `configuracao_html/edit` | `configuracoes.js` |
+| `GET /configuracoes` | `ConfiguracaoController.edit` | `configuracao_html/edit` | `configuracoes.js` |
+| `PUT /configuracoes` | `ConfiguracaoController.update` | Redireciona após salvar nome e cor | — |
 
 "Sessão" no código é sempre a sessão de estudo. O login fica com o `AcessoController`.
 
@@ -209,7 +210,7 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 
 | Arquivo | O que verifica |
 | --- | --- |
-| `contas_test.exs` | Cadastro, autenticação e consulta de usuários. |
+| `contas_test.exs` | Cadastro, autenticação, consulta de usuários e validações do perfil. |
 | `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém. |
 | `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
 | `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
@@ -219,12 +220,12 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
 | `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
 | `estatistica_controller_test.exs` | O menu marca "Estatísticas", e a página não carrega script próprio. |
-| `configuracao_controller_test.exs` | O formulário do perfil, com "Configurações" marcado no menu. |
+| `configuracao_controller_test.exs` | Exibição e atualização do perfil, confirmação e erros do formulário. |
 | `error_html_test.exs`, `error_json_test.exs` | As páginas de erro, geradas pelo Phoenix. |
 
 Quando criar uma tela nova, siga esta ordem: rota no `router.ex`, ação no controller do recurso, template em `<recurso>_html/` e um teste no arquivo de teste do controller.
 
 ### O que ainda é simulado
 
-- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco. Os dados de exemplo ainda aparecem no formulário de perfil, nos participantes da sala, nas listas de salas, nos cartões do dashboard e nas estatísticas.
+- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco. Os dados de exemplo ainda aparecem nos participantes da sala, nas listas de salas, nos cartões do dashboard e nas estatísticas.
 - A sala e o cronômetro rodam só no navegador, pelo `sala.js`. A sincronização entre participantes depende do back-end em tempo real.

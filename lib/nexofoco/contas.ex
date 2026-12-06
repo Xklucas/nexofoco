@@ -24,6 +24,14 @@ defmodule NexoFoco.Contas do
 
   def autenticar_usuario(_email, _senha), do: nil
 
+  def alterar_perfil(%Usuario{} = usuario), do: Usuario.perfil_changeset(usuario, %{})
+
+  def atualizar_perfil(%Usuario{} = usuario, attrs) do
+    usuario
+    |> Usuario.perfil_changeset(attrs)
+    |> Repo.update()
+  end
+
   @doc """
   Busca um usuário pelo id. Devolve `nil` se o id for `nil` ou não existir.
   """

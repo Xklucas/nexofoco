@@ -7,6 +7,15 @@ defmodule NexoFoco.Contas.Usuario do
   use Ecto.Schema
   import Ecto.Changeset
 
+  @cores_perfil [
+    {"green", "Verde"},
+    {"peach", "Pêssego"},
+    {"purple", "Lilás"},
+    {"yellow", "Amarelo"},
+    {"blue", "Azul"}
+  ]
+  @valores_das_cores Enum.map(@cores_perfil, &elem(&1, 0))
+
   schema "usuarios" do
     field :nome, :string
     field :email, :string
@@ -21,7 +30,7 @@ defmodule NexoFoco.Contas.Usuario do
   def cadastro_changeset(usuario, attrs) do
     usuario
     |> cast(attrs, [:nome, :email, :senha])
-    |> update_change(:nome, &String.trim/1)
+    |> update_change(:nome, &normalizar_nome/1)
     |> update_change(:email, &normalizar_email/1)
     |> validate_required([:nome], message: "Informe o seu nome.")
     |> validate_required([:email], message: "Informe o seu e-mail.")
@@ -37,6 +46,25 @@ defmodule NexoFoco.Contas.Usuario do
   end
 
   def normalizar_email(email), do: email |> String.trim() |> String.downcase()
+
+  def cores_perfil, do: @cores_perfil
+
+  def perfil_changeset(usuario, attrs) do
+    usuario
+    |> cast(attrs, [:nome, :cor])
+    |> update_change(:nome, &normalizar_nome/1)
+    |> validate_required([:nome], message: "Informe o seu nome.")
+    |> validate_required([:cor], message: "Escolha uma cor para o avatar.")
+    |> validate_length(:nome,
+      min: 2,
+      max: 60,
+      message: "Use um nome de 2 a 60 caracteres."
+    )
+    |> validate_inclusion(:cor, @valores_das_cores, message: "Escolha uma cor válida.")
+  end
+
+  defp normalizar_nome(nil), do: nil
+  defp normalizar_nome(nome), do: String.trim(nome)
 
   defp gerar_hash(%Ecto.Changeset{valid?: true} = changeset) do
     senha = get_change(changeset, :senha)

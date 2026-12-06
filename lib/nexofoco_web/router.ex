@@ -39,6 +39,7 @@ defmodule NexoFocoWeb.Router do
 
     # Frente A · Contas e acesso
     get "/configuracoes", ConfiguracaoController, :edit
+    put "/configuracoes", ConfiguracaoController, :update
 
     # Frente B · Salas, histórico e estatísticas
     # Rotas fixas como /salas/nova (B1, #9) ficam acima de /salas/:codigo, da Frente C:

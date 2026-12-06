@@ -62,6 +62,28 @@ defmodule NexoFoco.ContasTest do
     end
   end
 
+  describe "atualizar_perfil/2" do
+    test "rejeita nomes em branco e nomes novos com mais de 60 caracteres" do
+      usuario = usuario_fixture()
+
+      assert {:error, em_branco} = Contas.atualizar_perfil(usuario, %{nome: "   "})
+      assert errors_on(em_branco).nome == ["Informe o seu nome."]
+
+      assert {:error, muito_longo} =
+               Contas.atualizar_perfil(usuario, %{nome: String.duplicate("á", 61)})
+
+      assert errors_on(muito_longo).nome == ["Use um nome de 2 a 60 caracteres."]
+    end
+
+    test "permite trocar a cor de uma conta cadastrada com nome acima do limite do perfil" do
+      nome = String.duplicate("a", 61)
+      usuario = usuario_fixture(nome: nome)
+
+      assert {:ok, %{nome: ^nome, cor: "yellow"}} =
+               Contas.atualizar_perfil(usuario, %{nome: nome, cor: "yellow"})
+    end
+  end
+
   describe "buscar_usuario/1" do
     test "acha o usuário pelo id" do
       usuario = usuario_fixture()
