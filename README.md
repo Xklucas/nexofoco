@@ -126,13 +126,13 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 | Rota | Controller e ação | Template | Script da página |
 | --- | --- | --- | --- |
 | `/` | `AcessoController.new` | `acesso_html/new` | `acesso.js` |
-| `/dashboard` | `DashboardController.index` | `dashboard_html/index` | `entrar.js` |
+| `/dashboard` | `DashboardController.index` | `dashboard_html/index` | — |
 | `/salas` | `SalaController.index` | `sala_html/index` | `salas.js` |
 | `/salas/nova` | `SalaController.new` | `sala_html/new` | `criar.js` |
 | `POST /salas` | `SalaController.create` | `sala_html/new` (se houver erro) | `criar.js` |
-| `/entrar` | `SalaController.entrar` | `sala_html/entrar` | `entrar.js` |
+| `/entrar` | `EntradaController.new` | `entrada_html/new` | — |
+| `POST /entrar` | `EntradaController.create` | `entrada_html/new` (se a sala não existir) | — |
 | `/salas/:codigo` | `SalaController.show` | `sala_html/show` | `sala.js` |
-| `/sala` | `SalaController.ponte` | — | — |
 | `/historico` | `SessaoController.index` | `sessao_html/index` | `historico.js` |
 | `/historico/:id` | `SessaoController.show` | `sessao_html/show` | — |
 | `/resumo` | `SessaoController.ponte` | — | — |
@@ -144,7 +144,7 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 
 A sala fica em `/salas/:codigo` e vem do banco. Para criar uma, `/salas/nova` mostra o formulário e `POST /salas` grava a sala com `NexoFoco.Salas.criar_sala/2`: o anfitrião é o `@usuario_atual` e o código é sorteado no servidor. Depois de gravar, o site leva para `/salas/:codigo`. Se o changeset não passar, a página volta com os erros ao lado de cada campo. O `criar.js` só cuida do ritmo, dos ciclos e da prévia.
 
-`/sala` é só uma ponte para o formulário de entrar, que ainda envia `GET /sala?codigo=...` e é redirecionado para `/salas/:codigo`. Sai com a B2 (#10), quando esse formulário passar a fazer `POST /entrar`.
+Para entrar numa sala que já existe, o formulário "Entrar com código", em `/entrar` e no dashboard, envia `POST /entrar` ao `EntradaController`. Entrar não grava nada, então o formulário não tem changeset: como no login, ele é montado no template com `to_form(%{}, as: :entrada)`. O servidor procura a sala com `NexoFoco.Salas.buscar_por_codigo/1`, que aceita minúsculas e espaços, e leva para `/salas/:codigo`. Se o código não existir, `/entrar` volta com o aviso no flash.
 
 O resumo de uma sessão fica em `/historico/:id` e vem do banco. `/resumo` é outra ponte: o formulário de encerrar da sala ainda envia `GET /resumo?...` com os resultados na URL, e ela leva para `/historico`. Sai com a C5 (#18), quando encerrar a sessão passar a gravar o resultado e levar todos para `/historico/:id`.
 
@@ -242,8 +242,9 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | `sala_ao_vivo_test.exs` | O processo da sala: um por código, as trocas de fase pelo horário, pausar, retomar, pular e encerrar, e que derrubar uma sala não afeta as outras. Não usa o banco, e um minuto da sala dura 60 ms. |
 | `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
 | `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
-| `dashboard_controller_test.exs` | O menu marca "Visão geral", o `comum.js` carrega antes do script da página, e as três sessões mais recentes levam ao resumo. |
-| `sala_controller_test.exs` | As telas de salas; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros); a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente; e a ponte `/sala`. |
+| `dashboard_controller_test.exs` | O menu marca "Visão geral", o formulário "Entrar com código" envia `POST /entrar`, e as três sessões mais recentes levam ao resumo. |
+| `sala_controller_test.exs` | As telas de salas e o `comum.js` antes do script da página; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros); a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); e código inexistente. |
+| `entrada_controller_test.exs` | Entrar por código: o formulário envia `POST /entrar`, o código certo abre a sala (aceita minúsculas e espaços) e o errado volta com o aviso. |
 | `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset. |
 | `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
 | `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
@@ -270,6 +271,6 @@ O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrad
 
 ### O que ainda é simulado
 
-- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, e criar sala grava no banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
+- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
 - A sala e o cronômetro ainda rodam só no navegador, pelo `sala.js`. O processo que vai sincronizar os participantes já existe (`NexoFoco.SalaAoVivo`), mas a página só passa a usá-lo com a C2 (#15) e a C4 (#17).
