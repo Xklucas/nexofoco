@@ -6,8 +6,16 @@
     </div>
   </div>
 
-  <%!-- Validado por criar.js. Os campos com name vão na URL: /sala?nome=...&tema=...&foco=...&intervalo=...&ciclos=... --%>
-  <form id="form-criar" class="create-grid" action={~p"/sala"} method="get" novalidate>
+  <%!-- Enviado como POST /salas, com os campos em sala[...] (sala[nome], sala[tema], ...).
+       Quem valida é o changeset; o criar.js só cuida do ritmo, dos ciclos e da prévia. --%>
+  <.form
+    :let={f}
+    for={@changeset}
+    action={~p"/salas"}
+    id="form-criar"
+    class="create-grid"
+    novalidate
+  >
     <section class="panel form-panel">
       <div class="panel-title">
         <span class="icon-tile green"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
@@ -18,26 +26,32 @@
           <h2>Sala</h2>
         </div>
       </div>
+      <%!-- Depois de uma tentativa que não passou nas validações, @changeset.action vem preenchido --%>
+      <%= if @changeset.action do %>
+        <p class="notice warning" id="aviso-erros">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v4m0 4h.01" /></svg>Não deu para criar a sala. Confira os campos destacados.
+        </p>
+      <% end %>
       <label class="field">
         Nome da sala
         <input
           id="nome-sala"
-          name="nome"
+          name={f[:nome].name}
+          value={f[:nome].value}
+          class={f[:nome].errors != [] && "invalido"}
           placeholder="Ex.: Revisão de Cálculo II"
           maxlength="70"
         />
-        <span class="field-error" id="erro-nome"></span>
+        <span class="field-error" id="erro-nome">{erros(f[:nome])}</span>
       </label>
       <label class="field">
         Tema de estudo
-        <select id="tema-sala" name="tema">
-          <option>Estudo em grupo</option>
-          <option>Matemática</option>
-          <option>Computação</option>
-          <option>Leitura</option>
-          <option>Preparação para provas</option>
-          <option>Idiomas</option>
+        <select id="tema-sala" name={f[:tema].name}>
+          <%= for tema <- temas() do %>
+            <option selected={tema == f[:tema].value}>{tema}</option>
+          <% end %>
         </select>
+        <span class="field-error" id="erro-tema">{erros(f[:tema])}</span>
       </label>
       <hr />
       <div>
@@ -49,24 +63,47 @@
         <button type="button" class="preset"><strong>Sem pressa</strong><span>45 / 15 min</span></button>
       </div>
       <div class="time-fields">
-        <label class="field"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Tempo de foco<div class="unit-input">
-          <input id="foco" name="foco" type="number" min="1" max="120" value="25" /><span>minutos</span>
+        <label class="field"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Tempo de foco<div class={[
+          "unit-input",
+          f[:foco_min].errors != [] && "invalido"
+        ]}>
+          <input
+            id="foco"
+            name={f[:foco_min].name}
+            type="number"
+            min="1"
+            max="120"
+            value={f[:foco_min].value}
+          /><span>minutos</span>
         </div></label>
-        <label class="field"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Zm12 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2"/></svg>Tempo de intervalo<div class="unit-input">
-          <input id="intervalo" name="intervalo" type="number" min="1" max="30" value="5" /><span>minutos</span>
+        <label class="field"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Zm12 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2"/></svg>Tempo de intervalo<div class={[
+          "unit-input",
+          f[:intervalo_min].errors != [] && "invalido"
+        ]}>
+          <input
+            id="intervalo"
+            name={f[:intervalo_min].name}
+            type="number"
+            min="1"
+            max="30"
+            value={f[:intervalo_min].value}
+          /><span>minutos</span>
         </div></label>
       </div>
       <div class="cycles-row">
         <div><strong>Ciclos</strong></div>
         <div class="stepper">
           <button type="button" id="menos-ciclos" aria-label="Diminuir ciclos">−</button>
-          <span id="contador-ciclos">4</span>
+          <span id="contador-ciclos">{f[:ciclos].value}</span>
           <button type="button" id="mais-ciclos" aria-label="Aumentar ciclos">+</button>
         </div>
         <%!-- Campo invisível: guarda o número de ciclos para ser enviado junto com o formulário --%>
-        <input type="hidden" id="ciclos" name="ciclos" value="4" />
+        <input type="hidden" id="ciclos" name={f[:ciclos].name} value={f[:ciclos].value} />
       </div>
-      <span class="field-error" id="erro-tempos"></span>
+      <span
+        class="field-error"
+        id="erro-tempos"
+      >{erros([f[:foco_min], f[:intervalo_min], f[:ciclos]])}</span>
     </section>
 
     <aside class="panel preview-panel">
@@ -86,11 +123,11 @@
           <span>Tempo total de foco<strong id="previa-foco-total">1h 40min</strong></span>
         </div>
       </div>
-      <button class="btn btn-primary full" type="submit">Criar sala<svg
+      <button class="btn btn-primary full" type="submit" id="botao-criar">Criar sala<svg
         class="icon"
         viewBox="0 0 24 24"
         aria-hidden="true"
       ><path d="M5 12h14m-5-5 5 5-5 5" /></svg></button>
     </aside>
-  </form>
+  </.form>
 </Layouts.app>
