@@ -1,15 +1,12 @@
-// Criar sala: escolha do ritmo, número de ciclos, prévia da sessão e validação.
+// Criar sala: escolha do ritmo, número de ciclos e prévia da sessão.
+// A validação é feita no servidor (changeset da sala): os erros voltam no formulário.
 
-const formCriar = document.querySelector("#form-criar");
-const campoNome = document.querySelector("#nome-sala");
 const campoFoco = document.querySelector("#foco");
 const campoIntervalo = document.querySelector("#intervalo");
 const campoCiclos = document.querySelector("#ciclos");
 const contadorCiclos = document.querySelector("#contador-ciclos");
 const botaoMenos = document.querySelector("#menos-ciclos");
 const botaoMais = document.querySelector("#mais-ciclos");
-const erroNome = document.querySelector("#erro-nome");
-const erroTempos = document.querySelector("#erro-tempos");
 
 // Parte 1 - Prévia da sessão
 
@@ -110,33 +107,14 @@ botaoMais.addEventListener("click", function () {
     }
 });
 
-// Parte 4 - Validação
+// Parte 4 - Ao abrir a página
 
-formCriar.addEventListener("submit", function (event) {
-    const foco = Number(campoFoco.value);
-    const intervalo = Number(campoIntervalo.value);
-    let valido = true;
-
-    if (campoNome.value === "") {
-        erroNome.textContent = "Dê um nome para a sala.";
-        campoNome.classList.add("invalido");
-        valido = false;
-    } else {
-        erroNome.textContent = "";
-        campoNome.classList.remove("invalido");
-    }
-
-    if (foco < 1 || foco > 120 || intervalo < 1 || intervalo > 30) {
-        erroTempos.textContent = "O foco deve ter de 1 a 120 minutos e o intervalo de 1 a 30 minutos.";
-        valido = false;
-    } else {
-        erroTempos.textContent = "";
-    }
-
-    // Com erro, o envio é cancelado. Sem erro, o navegador abre sala.html com os dados na URL.
-    if (!valido) {
-        event.preventDefault();
-    }
+// Marca o ritmo que bate com os tempos dos campos. Faz diferença quando o formulário
+// volta do servidor com erro e com os tempos que a pessoa tinha escolhido.
+botoesRitmo.forEach(function (botao, posicao) {
+    const mesmoRitmo = Number(campoFoco.value) === ritmos[posicao].foco &&
+        Number(campoIntervalo.value) === ritmos[posicao].intervalo;
+    botao.classList.toggle("selected", mesmoRitmo);
 });
 
 atualizarPrevia();
