@@ -14,8 +14,10 @@ defmodule NexoFocoWeb.SalaController do
   alias NexoFoco.Salas
   alias NexoFoco.Salas.Sala
 
+  # Só as salas de quem está usando o site: as que criou e as em que já estudou
   def index(conn, _params) do
-    render(conn, :index, page_title: "Minhas salas")
+    salas = Salas.listar_salas(conn.assigns.usuario_atual)
+    render(conn, :index, page_title: "Minhas salas", salas: salas)
   end
 
   # O formulário abre com o ritmo Clássico (25 / 5 min, 4 ciclos). Esses valores estão

@@ -7,6 +7,7 @@ defmodule NexoFoco.Salas.Sala do
   import Ecto.Changeset
 
   alias NexoFoco.Contas.Usuario
+  alias NexoFoco.Sessoes.Sessao
 
   # Os mesmos temas do formulário "Criar sala" (sala_html/new.html.heex)
   @temas [
@@ -27,6 +28,7 @@ defmodule NexoFoco.Salas.Sala do
     field :codigo, :string
 
     belongs_to :anfitriao, Usuario
+    has_many :sessoes, Sessao
 
     timestamps(type: :utc_datetime)
   end

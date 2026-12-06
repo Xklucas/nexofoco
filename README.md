@@ -146,6 +146,8 @@ A sala fica em `/salas/:codigo` e vem do banco. Para criar uma, `/salas/nova` mo
 
 Para entrar numa sala que já existe, o formulário "Entrar com código", em `/entrar` e no dashboard, envia `POST /entrar` ao `EntradaController`. Entrar não grava nada, então o formulário não tem changeset: como no login, ele é montado no template com `to_form(%{}, as: :entrada)`. O servidor procura a sala com `NexoFoco.Salas.buscar_por_codigo/1`, que aceita minúsculas e espaços, e leva para `/salas/:codigo`. Se o código não existir, `/entrar` volta com o aviso no flash.
 
+Minhas salas (`/salas`) e "Suas salas", no dashboard, listam as salas do `@usuario_atual` com `NexoFoco.Salas.listar_salas/1`: as que a pessoa criou e as em que já estudou, da mais recente para a mais antiga. O dashboard mostra as três primeiras. O cartão de uma sala é um componente, `sala_html/sala.html.heex` (`<SalaHTML.sala sala={sala} situacao={SalaHTML.situacao(sala)} />`), com o ritmo, os ciclos e quem estuda na sala: o anfitrião e quem já fez alguma sessão nela. O selo ("No lobby", "Em sessão" ou "Concluída") vem do processo da sala ao vivo (`SalaHTML.situacao/1`). Sem o processo aberto, a sala está no lobby. A classe do selo é a que o filtro do `salas.js` procura: a busca e os filtros continuam no navegador. Quem ainda não tem salas vê o estado vazio.
+
 O resumo de uma sessão fica em `/historico/:id` e vem do banco. `/resumo` é outra ponte: o formulário de encerrar da sala ainda envia `GET /resumo?...` com os resultados na URL, e ela leva para `/historico`. Sai com a C5 (#18), quando encerrar a sessão passar a gravar o resultado e levar todos para `/historico/:id`.
 
 A linha de uma sessão é um componente, `sessao_html/sessao.html.heex`, usado no histórico e nas sessões recentes do dashboard (`<SessaoHTML.sessao sessao={sessao} usuario={@usuario_atual} />`). As funções que formatam datas, durações e metas ficam em `NexoFocoWeb.SessaoHTML`. Os horários aparecem em UTC, como estão no banco.
@@ -297,16 +299,16 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | Arquivo | O que verifica |
 | --- | --- |
 | `contas_test.exs` | Cadastro, autenticação, consulta de usuários e validações do perfil. |
-| `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém. |
+| `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém, com o anfitrião e quem estudou em cada sessão. |
 | `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
 | `sala_ao_vivo_test.exs` | O processo da sala: um por código; o lobby (só o anfitrião começa, e só com todos os presentes prontos; marcar "pronto"; adicionar, marcar e remover metas, só as próprias e com os limites do título); as trocas de fase pelo horário, pausar, retomar, pular (uma fase só, quando dois pedem ao mesmo tempo) e encerrar; e que derrubar uma sala não afeta as outras. Não usa o banco, e um minuto da sala dura 60 ms. |
 | `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
 | `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
-| `dashboard_controller_test.exs` | O menu marca "Visão geral", o formulário "Entrar com código" envia `POST /entrar`, e as três sessões mais recentes levam ao resumo. |
-| `sala_controller_test.exs` | As telas de salas e o `comum.js` antes do script da página; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros). |
+| `dashboard_controller_test.exs` | O menu marca "Visão geral", a saudação usa o primeiro nome, as três salas mais recentes (ou o aviso de que elas aparecem ali), o formulário "Entrar com código" envia `POST /entrar`, e as três sessões mais recentes levam ao resumo. |
+| `sala_controller_test.exs` | As telas de salas e o `comum.js` antes do script da página; Minhas salas (o estado vazio, só as salas da pessoa, e a sala com sessão em andamento em "Em sessão"); criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros). |
 | `entrada_controller_test.exs` | Entrar por código: o formulário envia `POST /entrar`, o código certo abre a sala (aceita minúsculas e espaços) e o errado volta com o aviso. |
 | `sala_live_test.exs` | A sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente e acesso sem login; a presença: quem entra e quem sai aparece para quem está na sala, e a mesma pessoa em duas abas conta uma vez; o lobby em duas abas: "Estou pronto", metas e o começo da sessão aparecem para todos, só o anfitrião começa e ninguém mexe na meta de outra pessoa; o relógio: as duas abas recebem o mesmo fim de fase, pausar e pular valem para todos, a troca pelo horário chega a todos, a sessão concluída e recarregar no meio do foco sem reiniciar; os avisos para o `sala.js`; e as partes que os scripts mudam com `phx-update="ignore"`. |
-| `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset. |
+| `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset; a situação da sala pelo processo ao vivo; quem estuda na sala; e o cartão da sala, renderizado sem banco. |
 | `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
 | `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
 | `estatistica_controller_test.exs` | O menu marca "Estatísticas", e a página não carrega script próprio. |
@@ -332,6 +334,7 @@ O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrad
 
 ### O que ainda é simulado
 
-- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. O resto ainda está escrito nos templates: as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
+- A sala (`/salas/:codigo`), Minhas salas, a saudação, as salas e as sessões recentes do dashboard, o histórico e o resumo de cada sessão já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. O resto ainda está escrito nos templates: os cartões de estatística e o gráfico "Foco na semana" do dashboard, a página de estatísticas e o número ao lado de "Minhas salas" no menu. O banco já tem esses dados; falta cada página buscá-los.
+- O selo de cada sala em Minhas salas segue o processo da sala ao vivo. Até a C5 (#18), o processo não termina no fim da sessão, então a sala fica "Concluída" até o servidor reiniciar.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
 - Na sala, os participantes, as metas, o "Estou pronto", o começo da sessão e o relógio já são reais e iguais para todos. "Encerrar sessão" ainda só leva quem clicou ao histórico, sem gravar nada, e os resultados não são gravados no fim da sessão (C5, #18).

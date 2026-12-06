@@ -69,7 +69,8 @@ defmodule NexoFoco.Salas do
 
   @doc """
   As salas de `usuario`: as que ele criou e as em que já estudou alguma sessão.
-  Mais recentes primeiro.
+  Mais recentes primeiro, com o anfitrião e as sessões (com os participantes)
+  carregados, para o cartão da sala mostrar quem estuda nela.
   """
   def listar_salas(%Usuario{} = usuario) do
     salas_em_que_estudou =
@@ -83,7 +84,7 @@ defmodule NexoFoco.Salas do
       from sala in Sala,
         where: sala.anfitriao_id == ^usuario.id or sala.id in subquery(salas_em_que_estudou),
         order_by: [desc: sala.inserted_at, desc: sala.id],
-        preload: :anfitriao
+        preload: [:anfitriao, sessoes: :participantes]
     )
   end
 end

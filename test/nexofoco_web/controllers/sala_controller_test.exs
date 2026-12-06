@@ -3,8 +3,10 @@ defmodule NexoFocoWeb.SalaControllerTest do
 
   import NexoFoco.ContasFixtures
   import NexoFoco.SalasFixtures
+  import NexoFoco.SessoesFixtures
 
   alias NexoFoco.Repo
+  alias NexoFoco.SalaAoVivo
   alias NexoFoco.Salas.Sala
 
   # As páginas de salas exigem login: aqui é a Ana, posta na sessão do navegador
@@ -19,6 +21,55 @@ defmodule NexoFocoWeb.SalaControllerTest do
 
       assert html =~ "NexoFoco · Minhas salas"
       assert html =~ ~s(class="nav-item active" href="/salas")
+    end
+
+    test "para quem ainda não tem salas, mostra o estado vazio", %{conn: conn} do
+      pagina = conn |> get(~p"/salas") |> html_response(200) |> LazyHTML.from_document()
+
+      assert pagina |> LazyHTML.query("#salas-vazio:not(.escondido) h3") |> LazyHTML.text() ==
+               "Você ainda não tem salas"
+
+      assert pagina |> LazyHTML.query("#lista-salas .room-card") |> Enum.empty?()
+    end
+
+    test "mostra as salas que a pessoa criou e as em que estudou, e não as dos outros", ctx do
+      bia = usuario_fixture(nome: "Bia Lima")
+      sala_fixture(nome: "Física I", anfitriao: ctx.ana, codigo: "FS3K7A")
+      leitura = sala_fixture(nome: "Leitura & café", anfitriao: bia, codigo: "LC2W8M")
+      sessao_fixture(leitura, participantes: [bia.id, ctx.ana.id])
+      sala_fixture(nome: "Sala de outra pessoa", anfitriao: bia)
+
+      pagina = ctx.conn |> get(~p"/salas") |> html_response(200) |> LazyHTML.from_document()
+      cartoes = LazyHTML.query(pagina, "#lista-salas .room-card")
+
+      nomes = for cartao <- cartoes, do: cartao |> LazyHTML.query("h3") |> LazyHTML.text()
+      assert Enum.sort(nomes) == ["Física I", "Leitura & café"]
+
+      links = cartoes |> LazyHTML.query("a.room-arrow") |> LazyHTML.attribute("href")
+      assert Enum.sort(links) == ["/salas/FS3K7A", "/salas/LC2W8M"]
+
+      # Na sala da Bia estudaram as duas: a anfitriã aparece primeiro
+      leitura = cartao(cartoes, "Leitura & café")
+      avatares = for avatar <- LazyHTML.query(leitura, ".avatar"), do: LazyHTML.text(avatar)
+      assert avatares == ["BL", "AS"]
+
+      assert leitura |> LazyHTML.query(".avatar-stack > span:last-child") |> LazyHTML.text() ==
+               "2 pessoas"
+
+      # O aviso de vazio fica escondido; o salas.js o mostra se o filtro não achar nada
+      assert pagina |> LazyHTML.query("#salas-vazio.escondido") |> Enum.count() == 1
+    end
+
+    test "a sala com a sessão em andamento aparece em Em sessão", ctx do
+      sala = sala_fixture(anfitriao: ctx.ana)
+      start_supervised!({SalaAoVivo, sala: sala})
+      :ok = SalaAoVivo.marcar_pronto(sala.codigo, ctx.ana.id, true)
+      :ok = SalaAoVivo.comecar(sala.codigo, ctx.ana.id, [])
+
+      pagina = ctx.conn |> get(~p"/salas") |> html_response(200) |> LazyHTML.from_document()
+      badge = LazyHTML.query(pagina, "#lista-salas .room-card.sala-ao-vivo .badge")
+
+      assert LazyHTML.text(badge) == "Em sessão"
     end
   end
 
@@ -83,6 +134,10 @@ defmodule NexoFocoWeb.SalaControllerTest do
       assert html =~ ~s(value="45")
       assert Repo.aggregate(Sala, :count) == 0
     end
+  end
+
+  defp cartao(cartoes, nome) do
+    Enum.find(cartoes, fn cartao -> cartao |> LazyHTML.query("h3") |> LazyHTML.text() == nome end)
   end
 
   # Entrar por código: test/nexofoco_web/controllers/entrada_controller_test.exs

@@ -4,15 +4,20 @@ defmodule NexoFocoWeb.DashboardController do
   """
   use NexoFocoWeb, :controller
 
+  alias NexoFoco.Salas
   alias NexoFoco.Sessoes
 
   def index(conn, _params) do
-    # listar_sessoes/1 já vem da mais recente para a mais antiga
-    sessoes_recentes =
-      conn.assigns.usuario_atual
-      |> Sessoes.listar_sessoes()
-      |> Enum.take(3)
+    usuario = conn.assigns.usuario_atual
 
-    render(conn, :index, page_title: "Visão geral", sessoes_recentes: sessoes_recentes)
+    # listar_salas/1 e listar_sessoes/1 já vêm da mais recente para a mais antiga
+    salas = usuario |> Salas.listar_salas() |> Enum.take(3)
+    sessoes_recentes = usuario |> Sessoes.listar_sessoes() |> Enum.take(3)
+
+    render(conn, :index,
+      page_title: "Visão geral",
+      salas: salas,
+      sessoes_recentes: sessoes_recentes
+    )
   end
 end
