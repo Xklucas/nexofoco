@@ -12,6 +12,11 @@ defmodule NexoFoco.SalaAoVivoTest do
   # Tempo máximo para esperar um aviso da sala
   @espera 1_000
 
+  # O anfitrião das salas de teste e duas participantes (os usuario_id)
+  @anfitriao 1
+  @bia 2
+  @caio 3
+
   defp sala(attrs) do
     struct!(
       Sala,
@@ -20,6 +25,7 @@ defmodule NexoFoco.SalaAoVivoTest do
           id: System.unique_integer([:positive]),
           codigo: "T#{System.unique_integer([:positive])}",
           nome: "Sala de teste",
+          anfitriao_id: @anfitriao,
           foco_min: 1,
           intervalo_min: 1,
           ciclos: 2
@@ -49,6 +55,22 @@ defmodule NexoFoco.SalaAoVivoTest do
   # As salas do DynamicSupervisor da aplicação não morrem com o teste: fecha no fim
   defp fechar_no_fim(pid) do
     on_exit(fn -> DynamicSupervisor.terminate_child(NexoFoco.SalaAoVivo.Supervisor, pid) end)
+  end
+
+  # Começa a sessão como o site faz: o anfitrião, sozinho na sala, marca que está
+  # pronto e começa. O aviso de "pronto" sai da caixa de mensagens, para os testes do
+  # relógio verem só os avisos dele. Ele já chegou quando marcar_pronto/3 responde,
+  # porque a sala avisa antes de responder.
+  defp comecar(codigo) do
+    :ok = SalaAoVivo.marcar_pronto(codigo, @anfitriao, true)
+
+    receive do
+      {:sala_ao_vivo, :pronto_mudou, _estado} -> :ok
+    after
+      0 -> :ok
+    end
+
+    SalaAoVivo.comecar(codigo, @anfitriao, [])
   end
 
   defp duracao_ms(%SalaAoVivo{fase_inicio: inicio, fase_fim: fim}) do
@@ -82,16 +104,18 @@ defmodule NexoFoco.SalaAoVivoTest do
     test "uma sala fechada não tem processo nem estado e recusa os comandos" do
       assert SalaAoVivo.buscar("FECHADA") == nil
       assert SalaAoVivo.estado("FECHADA") == nil
-      assert SalaAoVivo.comecar("FECHADA") == {:error, :sala_fechada}
+      assert SalaAoVivo.comecar("FECHADA", @anfitriao, []) == {:error, :sala_fechada}
+      assert SalaAoVivo.marcar_pronto("FECHADA", @anfitriao, true) == {:error, :sala_fechada}
+      assert SalaAoVivo.adicionar_meta("FECHADA", @anfitriao, "Ler") == {:error, :sala_fechada}
       assert SalaAoVivo.pausar("FECHADA") == {:error, :sala_fechada}
     end
   end
 
-  describe "comecar/1" do
+  describe "comecar/3" do
     test "sai do lobby para o foco do ciclo 1, com o início e o fim da fase" do
       codigo = iniciar_sala(foco_min: 5)
 
-      assert SalaAoVivo.comecar(codigo) == :ok
+      assert comecar(codigo) == :ok
       assert_receive {:sala_ao_vivo, :comecou, %SalaAoVivo{} = estado}
 
       assert estado.fase == :foco
@@ -103,9 +127,9 @@ defmodule NexoFoco.SalaAoVivoTest do
 
     test "não começa duas vezes" do
       codigo = iniciar_sala(foco_min: 5)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
 
-      assert SalaAoVivo.comecar(codigo) == {:error, :ja_comecou}
+      assert SalaAoVivo.comecar(codigo, @anfitriao, []) == {:error, :ja_comecou}
     end
 
     test "os outros comandos só valem depois de começar" do
@@ -119,10 +143,183 @@ defmodule NexoFoco.SalaAoVivoTest do
     end
   end
 
+  describe "comecar/3: quem começa e quando" do
+    test "só o anfitrião começa" do
+      codigo = iniciar_sala()
+      :ok = SalaAoVivo.marcar_pronto(codigo, @anfitriao, true)
+      :ok = SalaAoVivo.marcar_pronto(codigo, @bia, true)
+
+      assert SalaAoVivo.comecar(codigo, @bia, [@anfitriao]) == {:error, :so_o_anfitriao}
+
+      assert %SalaAoVivo{fase: :lobby} = SalaAoVivo.estado(codigo)
+      refute_received {:sala_ao_vivo, :comecou, _}
+    end
+
+    test "só começa com todos os presentes prontos, o anfitrião junto" do
+      codigo = iniciar_sala()
+
+      # Ninguém pronto, depois só a Bia, depois só o anfitrião
+      assert SalaAoVivo.comecar(codigo, @anfitriao, [@bia]) == {:error, :faltam_prontos}
+      :ok = SalaAoVivo.marcar_pronto(codigo, @bia, true)
+      assert SalaAoVivo.comecar(codigo, @anfitriao, [@bia]) == {:error, :faltam_prontos}
+      :ok = SalaAoVivo.marcar_pronto(codigo, @bia, false)
+      :ok = SalaAoVivo.marcar_pronto(codigo, @anfitriao, true)
+      assert SalaAoVivo.comecar(codigo, @anfitriao, [@bia]) == {:error, :faltam_prontos}
+      refute_received {:sala_ao_vivo, :comecou, _}
+
+      :ok = SalaAoVivo.marcar_pronto(codigo, @bia, true)
+      assert SalaAoVivo.comecar(codigo, @anfitriao, [@bia]) == :ok
+      assert_receive {:sala_ao_vivo, :comecou, %{fase: :foco}}
+    end
+
+    test "quem não está na sala não conta" do
+      codigo = iniciar_sala()
+      :ok = SalaAoVivo.marcar_pronto(codigo, @anfitriao, true)
+      :ok = SalaAoVivo.marcar_pronto(codigo, @bia, true)
+
+      # O Caio não marcou, mas não está entre os presentes
+      assert SalaAoVivo.comecar(codigo, @anfitriao, [@anfitriao, @bia]) == :ok
+    end
+  end
+
+  describe "marcar_pronto/3" do
+    test "marca e desmarca, avisando todo mundo" do
+      codigo = iniciar_sala()
+
+      assert SalaAoVivo.marcar_pronto(codigo, @bia, true) == :ok
+      assert_receive {:sala_ao_vivo, :pronto_mudou, estado}
+      assert SalaAoVivo.pronto?(estado, @bia)
+      refute SalaAoVivo.pronto?(estado, @anfitriao)
+
+      assert SalaAoVivo.marcar_pronto(codigo, @bia, false) == :ok
+      assert_receive {:sala_ao_vivo, :pronto_mudou, estado}
+      refute SalaAoVivo.pronto?(estado, @bia)
+    end
+
+    test "marcar de novo o que já estava marcado não avisa ninguém" do
+      codigo = iniciar_sala()
+      :ok = SalaAoVivo.marcar_pronto(codigo, @bia, true)
+      assert_receive {:sala_ao_vivo, :pronto_mudou, _}
+
+      assert SalaAoVivo.marcar_pronto(codigo, @bia, true) == :ok
+      assert SalaAoVivo.marcar_pronto(codigo, @caio, false) == :ok
+      refute_received {:sala_ao_vivo, _, _}
+    end
+
+    test "depois de começar, ninguém muda mais" do
+      codigo = iniciar_sala()
+      :ok = comecar(codigo)
+
+      assert SalaAoVivo.marcar_pronto(codigo, @bia, true) == {:error, :ja_comecou}
+      assert SalaAoVivo.marcar_pronto(codigo, @anfitriao, false) == {:error, :ja_comecou}
+    end
+  end
+
+  describe "metas" do
+    test "adicionar devolve a meta, sem os espaços das pontas, e avisa todo mundo" do
+      codigo = iniciar_sala()
+
+      assert {:ok, meta} = SalaAoVivo.adicionar_meta(codigo, @bia, "  Ler o capítulo 3  ")
+      assert %{titulo: "Ler o capítulo 3", usuario_id: @bia, concluida: false} = meta
+
+      assert_receive {:sala_ao_vivo, :metas_mudaram, estado}
+      assert estado.metas == [meta]
+    end
+
+    test "cada meta tem um id próprio, e as de cada pessoa ficam na ordem em que vieram" do
+      codigo = iniciar_sala()
+      {:ok, primeira} = SalaAoVivo.adicionar_meta(codigo, @bia, "Resumo")
+      {:ok, do_caio} = SalaAoVivo.adicionar_meta(codigo, @caio, "Lista 2")
+      {:ok, segunda} = SalaAoVivo.adicionar_meta(codigo, @bia, "Exercícios")
+
+      assert Enum.uniq([primeira.id, do_caio.id, segunda.id]) |> length() == 3
+
+      estado = SalaAoVivo.estado(codigo)
+      assert SalaAoVivo.metas_de(estado, @bia) == [primeira, segunda]
+      assert SalaAoVivo.metas_de(estado, @caio) == [do_caio]
+    end
+
+    test "recusa título vazio ou com mais de 150 caracteres" do
+      codigo = iniciar_sala()
+
+      assert SalaAoVivo.adicionar_meta(codigo, @bia, "   ") == {:error, :titulo_vazio}
+
+      assert SalaAoVivo.adicionar_meta(codigo, @bia, String.duplicate("a", 151)) ==
+               {:error, :titulo_longo}
+
+      refute_received {:sala_ao_vivo, _, _}
+      assert {:ok, _meta} = SalaAoVivo.adicionar_meta(codigo, @bia, String.duplicate("á", 150))
+    end
+
+    test "cada pessoa tem até 20 metas" do
+      codigo = iniciar_sala()
+
+      for n <- 1..20 do
+        assert {:ok, _meta} = SalaAoVivo.adicionar_meta(codigo, @bia, "Meta #{n}")
+      end
+
+      assert SalaAoVivo.adicionar_meta(codigo, @bia, "Meta 21") == {:error, :metas_demais}
+      assert {:ok, _meta} = SalaAoVivo.adicionar_meta(codigo, @caio, "Meta 1")
+    end
+
+    test "a dona marca, desmarca e remove a meta, avisando todo mundo" do
+      codigo = iniciar_sala()
+      {:ok, meta} = SalaAoVivo.adicionar_meta(codigo, @bia, "Resumo")
+      assert_receive {:sala_ao_vivo, :metas_mudaram, _}
+
+      assert SalaAoVivo.marcar_meta(codigo, @bia, meta.id, true) == :ok
+      assert_receive {:sala_ao_vivo, :metas_mudaram, %{metas: [%{concluida: true}]}}
+
+      assert SalaAoVivo.marcar_meta(codigo, @bia, meta.id, false) == :ok
+      assert_receive {:sala_ao_vivo, :metas_mudaram, %{metas: [%{concluida: false}]}}
+
+      assert SalaAoVivo.remover_meta(codigo, @bia, meta.id) == :ok
+      assert_receive {:sala_ao_vivo, :metas_mudaram, %{metas: []}}
+    end
+
+    test "ninguém marca nem remove a meta de outra pessoa" do
+      codigo = iniciar_sala()
+      {:ok, meta} = SalaAoVivo.adicionar_meta(codigo, @bia, "Resumo")
+      assert_receive {:sala_ao_vivo, :metas_mudaram, _}
+
+      assert SalaAoVivo.marcar_meta(codigo, @caio, meta.id, true) ==
+               {:error, :meta_nao_encontrada}
+
+      assert SalaAoVivo.remover_meta(codigo, @anfitriao, meta.id) ==
+               {:error, :meta_nao_encontrada}
+
+      assert SalaAoVivo.marcar_meta(codigo, @bia, meta.id + 100, true) ==
+               {:error, :meta_nao_encontrada}
+
+      refute_received {:sala_ao_vivo, _, _}
+      assert SalaAoVivo.estado(codigo).metas == [meta]
+    end
+
+    test "com a sessão em andamento, dá para adicionar e marcar, mas não remover" do
+      codigo = iniciar_sala()
+      :ok = comecar(codigo)
+
+      assert {:ok, meta} = SalaAoVivo.adicionar_meta(codigo, @bia, "Resumo")
+      assert SalaAoVivo.marcar_meta(codigo, @bia, meta.id, true) == :ok
+      assert SalaAoVivo.remover_meta(codigo, @bia, meta.id) == {:error, :ja_comecou}
+    end
+
+    test "depois que a sessão termina, as metas não mudam mais" do
+      codigo = iniciar_sala(foco_min: 5)
+      {:ok, meta} = SalaAoVivo.adicionar_meta(codigo, @bia, "Resumo")
+      :ok = comecar(codigo)
+      :ok = SalaAoVivo.encerrar(codigo)
+
+      assert SalaAoVivo.adicionar_meta(codigo, @bia, "Outra") == {:error, :sessao_terminou}
+      assert SalaAoVivo.marcar_meta(codigo, @bia, meta.id, true) == {:error, :sessao_terminou}
+      assert SalaAoVivo.remover_meta(codigo, @bia, meta.id) == {:error, :ja_comecou}
+    end
+  end
+
   describe "trocas de fase pelo horário" do
     test "foco, intervalo, foco e conclusão, sem ninguém mexer" do
       codigo = iniciar_sala(foco_min: 1, intervalo_min: 2, ciclos: 2)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
 
       assert_receive {:sala_ao_vivo, :comecou, foco1}
 
@@ -151,7 +348,7 @@ defmodule NexoFoco.SalaAoVivoTest do
   describe "pausar/1 e retomar/1" do
     test "pausar congela o tempo restante, e a fase não troca" do
       codigo = iniciar_sala(foco_min: 5)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
 
       assert SalaAoVivo.pausar(codigo) == :ok
       assert_receive {:sala_ao_vivo, :pausou, pausada}
@@ -169,7 +366,7 @@ defmodule NexoFoco.SalaAoVivoTest do
 
     test "retomar continua de onde parou, empurrando o início e o fim da fase" do
       codigo = iniciar_sala(foco_min: 5)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
       assert_receive {:sala_ao_vivo, :comecou, comecou}
 
       :ok = SalaAoVivo.pausar(codigo)
@@ -187,7 +384,7 @@ defmodule NexoFoco.SalaAoVivoTest do
 
     test "pausar duas vezes ou retomar sem pausa não muda nada" do
       codigo = iniciar_sala(foco_min: 5)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
 
       assert SalaAoVivo.retomar(codigo) == :ok
       :ok = SalaAoVivo.pausar(codigo)
@@ -202,7 +399,7 @@ defmodule NexoFoco.SalaAoVivoTest do
   describe "pular/1" do
     test "pular o foco vai para o intervalo, conta a fase pulada e não conta o ciclo" do
       codigo = iniciar_sala(foco_min: 5, intervalo_min: 5)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
 
       assert SalaAoVivo.pular(codigo) == :ok
       assert_receive {:sala_ao_vivo, :pulou, estado}
@@ -213,7 +410,7 @@ defmodule NexoFoco.SalaAoVivoTest do
 
     test "pular o intervalo começa o foco do próximo ciclo" do
       codigo = iniciar_sala(foco_min: 5, intervalo_min: 5)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
       :ok = SalaAoVivo.pular(codigo)
       :ok = SalaAoVivo.pular(codigo)
 
@@ -223,7 +420,7 @@ defmodule NexoFoco.SalaAoVivoTest do
 
     test "pular o foco do último ciclo conclui a sessão" do
       codigo = iniciar_sala(foco_min: 5, ciclos: 1)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
 
       :ok = SalaAoVivo.pular(codigo)
       assert_receive {:sala_ao_vivo, :pulou, estado}
@@ -234,7 +431,7 @@ defmodule NexoFoco.SalaAoVivoTest do
 
     test "com o relógio pausado, a próxima fase começa pausada e com o tempo cheio" do
       codigo = iniciar_sala(foco_min: 5, intervalo_min: 2)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
       :ok = SalaAoVivo.pausar(codigo)
 
       :ok = SalaAoVivo.pular(codigo)
@@ -250,7 +447,7 @@ defmodule NexoFoco.SalaAoVivoTest do
   describe "encerrar/1" do
     test "encerra no meio do foco, guarda o foco feito e para o relógio" do
       codigo = iniciar_sala(foco_min: 5)
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
       assert_receive {:sala_ao_vivo, :comecou, _}
 
       assert SalaAoVivo.encerrar(codigo) == :ok
@@ -271,7 +468,7 @@ defmodule NexoFoco.SalaAoVivoTest do
       {codigo_a, pid_a} = abrir_sala()
       {codigo_b, pid_b} = abrir_sala()
       supervisor = Process.whereis(NexoFoco.SalaAoVivo.Supervisor)
-      :ok = SalaAoVivo.comecar(codigo_b)
+      :ok = comecar(codigo_b)
       antes = SalaAoVivo.estado(codigo_b)
 
       ref = Process.monitor(pid_a)
@@ -280,7 +477,7 @@ defmodule NexoFoco.SalaAoVivoTest do
 
       # A sala derrubada some e não é reiniciada
       assert SalaAoVivo.buscar(codigo_a) == nil
-      assert SalaAoVivo.comecar(codigo_a) == {:error, :sala_fechada}
+      assert SalaAoVivo.comecar(codigo_a, @anfitriao, []) == {:error, :sala_fechada}
 
       # A outra sala e o supervisor continuam iguais
       assert Process.whereis(NexoFoco.SalaAoVivo.Supervisor) == supervisor
@@ -291,7 +488,7 @@ defmodule NexoFoco.SalaAoVivoTest do
 
     test "a sala derrubada pode ser aberta de novo, no lobby" do
       {codigo, pid} = abrir_sala()
-      :ok = SalaAoVivo.comecar(codigo)
+      :ok = comecar(codigo)
 
       ref = Process.monitor(pid)
       Process.exit(pid, :kill)
