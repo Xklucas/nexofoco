@@ -184,24 +184,40 @@ Para testar a sala com duas pessoas, entre com contas distintas em navegadores s
 
 ### Sala ao vivo
 
-Cada sala aberta tem um processo próprio, `NexoFoco.SalaAoVivo` (um `GenServer`), que é a fonte de verdade do relógio. Ele guarda a fase, o ciclo, os horários de início e fim da fase, quem está pronto e as metas. Os processos são iniciados pelo `DynamicSupervisor` `NexoFoco.SalaAoVivo.Supervisor` e achados pelo código no `Registry` `NexoFoco.SalaAoVivo.Registry`, os dois na árvore da aplicação (`application.ex`). Se uma sala cai, as outras continuam. Ela não é reiniciada: o próximo `abrir/1` começa uma sala nova, no lobby.
+Cada sala aberta tem um processo próprio, `NexoFoco.SalaAoVivo` (um `GenServer`), que é a fonte de verdade da sessão. Ele guarda a fase, o ciclo, os horários de início e fim da fase, quem está pronto e as metas. Os processos são iniciados pelo `DynamicSupervisor` `NexoFoco.SalaAoVivo.Supervisor` e achados pelo código no `Registry` `NexoFoco.SalaAoVivo.Registry`, os dois na árvore da aplicação (`application.ex`). Se uma sala cai, as outras continuam. Ela não é reiniciada: o próximo `abrir/1` começa uma sala nova, no lobby.
+
+A primeira aba que conecta em `/salas/:codigo` abre o processo da sala. Por enquanto, ele só termina se cair ou com o servidor; a C5 (#18) o encerra no fim da sessão.
 
 ```elixir
 NexoFoco.SalaAoVivo.abrir(sala)        # {:ok, pid}: inicia o processo ou devolve o que já existe
 NexoFoco.SalaAoVivo.estado(codigo)     # %SalaAoVivo{} | nil (sala fechada)
 NexoFoco.SalaAoVivo.inscrever(codigo)  # passa a receber os avisos da sala
 
-# Comandos: :ok | {:error, :ja_comecou | :nao_esta_em_andamento | :sala_fechada}
-NexoFoco.SalaAoVivo.comecar(codigo)
+# Lobby. Todos devolvem {:error, :sala_fechada} se a sala não está aberta.
+NexoFoco.SalaAoVivo.marcar_pronto(codigo, usuario_id, true)  # :ok | {:error, :ja_comecou}
+NexoFoco.SalaAoVivo.adicionar_meta(codigo, usuario_id, "Ler o capítulo 3")
+#   {:ok, meta} | {:error, :titulo_vazio | :titulo_longo | :metas_demais | :sessao_terminou}
+NexoFoco.SalaAoVivo.marcar_meta(codigo, usuario_id, meta_id, true)
+#   :ok | {:error, :meta_nao_encontrada | :sessao_terminou}
+NexoFoco.SalaAoVivo.remover_meta(codigo, usuario_id, meta_id)
+#   :ok | {:error, :meta_nao_encontrada | :ja_comecou}
+
+# Começar: só o anfitrião, com ele e todos os presentes prontos
+NexoFoco.SalaAoVivo.comecar(codigo, usuario_id, presentes_ids)
+#   :ok | {:error, :so_o_anfitriao | :faltam_prontos | :ja_comecou}
+
+# Sessão: :ok | {:error, :nao_esta_em_andamento | :sala_fechada}
 NexoFoco.SalaAoVivo.pausar(codigo)     # pausar já pausada (ou retomar sem pausa) não muda nada
 NexoFoco.SalaAoVivo.retomar(codigo)
 NexoFoco.SalaAoVivo.pular(codigo)
 NexoFoco.SalaAoVivo.encerrar(codigo)
 ```
 
+No lobby, cada pessoa escreve as metas dela e marca "Estou pronto". O processo não conhece a presença: quem chama `comecar/3` manda os `usuario_id` de quem está na sala (a `SalaLive` lê do `NexoFocoWeb.Presence` na hora do clique), e o processo confere se quem pede é o anfitrião e se todos estão prontos. Quem não está na sala não conta. As metas são de quem as escreveu: só a dona marca e remove, e a meta de outra pessoa conta como não encontrada. O título perde os espaços das pontas e vai até 150 caracteres (o limite da tabela `metas`), e cada pessoa tem até 20 metas. Com a sessão em andamento, ainda dá para adicionar e marcar metas, mas não remover nem mudar o "pronto".
+
 As fases são `:lobby → :foco → :intervalo → :foco → ... → :concluida`. O foco do último ciclo não tem intervalo depois, e `encerrar/1` leva a `:encerrada`. A pausa não é uma fase: o relógio para, e `pausada_em` diz desde quando. A fase troca sozinha no horário de `fase_fim`, com `Process.send_after/3`, e a seguinte começa no horário marcado, para os atrasos não se somarem.
 
-Cada mudança chega a quem chamou `inscrever/1` como `{:sala_ao_vivo, evento, estado}`, com `evento` entre `:comecou`, `:pausou`, `:retomou`, `:pulou`, `:fase_mudou` e `:encerrou`. Para saber se a sessão terminou, olhe `estado.fase`.
+Cada mudança chega a quem chamou `inscrever/1` como `{:sala_ao_vivo, evento, estado}`, com `evento` entre `:pronto_mudou`, `:metas_mudaram`, `:comecou`, `:pausou`, `:retomou`, `:pulou`, `:fase_mudou` e `:encerrou`. Um comando que não muda nada (marcar de novo o que já estava marcado) não avisa ninguém. Para saber se a sessão terminou, olhe `estado.fase`.
 
 As regras dos ciclos são as do `sala.js`: um foco pulado não conta como ciclo concluído, e pular o foco do último ciclo conclui a sessão. Os números do resumo (`iniciada_em`, `encerrada_em`, `ciclos_concluidos`, `fases_puladas` e `foco_segundos`) ficam no estado, para a C5 (#18) gravar com `Sessoes.registrar_sessao/2`.
 
@@ -217,7 +233,19 @@ NexoFocoWeb.Presence.presentes(codigo)         # %{id => %{id, nome, cor}}
 
 Cada entrada ou saída chega como `%Phoenix.Socket.Broadcast{event: "presence_diff"}`, no tópico `"presenca:CODIGO"`. A `SalaLive` lê a lista de novo a cada aviso e redesenha os participantes do lobby e da sessão ao vivo, com o anfitrião primeiro.
 
-Metas, "Estou pronto" e o cronômetro ainda rodam no navegador, pelo `sala.js`. Para as atualizações da LiveView não desfazerem o que o script muda, essas partes do HTML têm `phx-update="ignore"` (e um `id`), e "Começar a sessão" troca as telas com comandos `JS` da LiveView, que continuam valendo depois de cada atualização. Ao mexer em outra parte da página pelo `sala.js`, faça o mesmo. O `sala.js` roda uma vez, na primeira carga da página; todos os links para a sala carregam a página inteira.
+#### Lobby na página
+
+Metas, "Estou pronto" e o começo da sessão passam pelo processo da sala. A `SalaLive` abre o processo e se inscreve nele ao conectar. Cada clique vira um comando para o processo, e a aba não muda nada sozinha: o processo avisa todas as abas, inclusive a que clicou, e cada uma se redesenha com o estado novo (`@estado`). Quando o anfitrião começa, todas trocam o lobby pela sessão ao vivo juntas. Um comando recusado aparece como mensagem flash, ou embaixo do campo, no caso das metas.
+
+O cronômetro, o quadro "Atividade" e as janelas ainda rodam no navegador, pelo `sala.js`, até a C4 (#17). Para as atualizações da LiveView não desfazerem o que o script muda, essas partes do HTML têm `phx-update="ignore"` (e um `id`). Ao mexer em outra parte da página pelo `sala.js`, faça o mesmo. O servidor avisa o script com `push_event`, que chega como evento `phx:...` na janela:
+
+| Evento | Quando | O que o `sala.js` faz |
+| --- | --- | --- |
+| `phx:sessao_comecou` | O anfitrião começou, ou a aba abriu com a sessão em andamento. | Liga o cronômetro, do começo da fase. |
+| `phx:atividade` | Alguém concluiu uma meta durante a sessão. | Põe o texto (`detail.texto`) no quadro "Atividade". |
+| `phx:meta_adicionada` | A meta que a pessoa escreveu entrou na sala. | Limpa o campo, que a LiveView não muda enquanto está com o foco. |
+
+O `sala.js` roda uma vez, na primeira carga da página; todos os links para a sala carregam a página inteira.
 
 ### Layouts
 
@@ -253,13 +281,13 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | `contas_test.exs` | Cadastro, autenticação, consulta de usuários e validações do perfil. |
 | `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém. |
 | `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
-| `sala_ao_vivo_test.exs` | O processo da sala: um por código, as trocas de fase pelo horário, pausar, retomar, pular e encerrar, e que derrubar uma sala não afeta as outras. Não usa o banco, e um minuto da sala dura 60 ms. |
+| `sala_ao_vivo_test.exs` | O processo da sala: um por código; o lobby (só o anfitrião começa, e só com todos os presentes prontos; marcar "pronto"; adicionar, marcar e remover metas, só as próprias e com os limites do título); as trocas de fase pelo horário, pausar, retomar, pular e encerrar; e que derrubar uma sala não afeta as outras. Não usa o banco, e um minuto da sala dura 60 ms. |
 | `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
 | `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
 | `dashboard_controller_test.exs` | O menu marca "Visão geral", o formulário "Entrar com código" envia `POST /entrar`, e as três sessões mais recentes levam ao resumo. |
 | `sala_controller_test.exs` | As telas de salas e o `comum.js` antes do script da página; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros). |
 | `entrada_controller_test.exs` | Entrar por código: o formulário envia `POST /entrar`, o código certo abre a sala (aceita minúsculas e espaços) e o errado volta com o aviso. |
-| `sala_live_test.exs` | A sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente e acesso sem login; a presença: quem entra e quem sai aparece para quem está na sala, e a mesma pessoa em duas abas conta uma vez; e as partes que o `sala.js` muda com `phx-update="ignore"`. |
+| `sala_live_test.exs` | A sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente e acesso sem login; a presença: quem entra e quem sai aparece para quem está na sala, e a mesma pessoa em duas abas conta uma vez; o lobby em duas abas: "Estou pronto", metas e o começo da sessão aparecem para todos, só o anfitrião começa e ninguém mexe na meta de outra pessoa; os avisos para o `sala.js`; e as partes que o script muda com `phx-update="ignore"`. |
 | `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset. |
 | `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
 | `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
@@ -288,4 +316,4 @@ O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrad
 
 - A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. O resto ainda está escrito nos templates: as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
-- Na sala, a lista de participantes já é real: mostra quem está com a página aberta, e muda quando alguém entra ou sai. As metas, o "Estou pronto" (com a contagem fixa "2 de 3 pessoas prontas" e as metas do grupo) e o cronômetro ainda rodam só no navegador de cada pessoa, pelo `sala.js`. O processo que vai sincronizar tudo isso já existe (`NexoFoco.SalaAoVivo`), e a página passa a usá-lo com a C3 (#16) e a C4 (#17).
+- Na sala, os participantes, as metas, o "Estou pronto" e o começo da sessão já são reais e aparecem para todos. O cronômetro ainda roda no navegador de cada pessoa, pelo `sala.js`: cada aba conta o próprio tempo, pausar e pular só valem na aba de quem clicou, e recarregar a página recomeça a fase. Isso muda com a C4 (#17). Os resultados ainda não são gravados no fim da sessão (C5, #18).
