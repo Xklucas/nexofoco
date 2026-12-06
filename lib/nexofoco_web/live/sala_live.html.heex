@@ -1,8 +1,13 @@
 <Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:salas} script="sala.js">
   <a href={~p"/salas"} class="back-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg>Minhas salas</a>
 
-  <%!-- A sala vem do banco (SalaController.show). Os atributos data-* passam os mesmos
-       dados para o sala.js, que monta o cronômetro com eles. --%>
+  <%!-- A sala vem do banco (SalaLive.mount). Os atributos data-* passam os mesmos
+       dados para o sala.js, que monta o cronômetro com eles.
+
+       Esta página é uma LiveView: a lista de participantes é desenhada pelo servidor
+       e muda quando alguém entra ou sai. As partes que o sala.js muda têm
+       phx-update="ignore", para as atualizações do servidor não desfazerem o que o
+       script fez. Saem dessa lista com a C3 (#16) e a C4 (#17). --%>
   <div
     class="page-heading"
     id="dados-sala"
@@ -12,6 +17,7 @@
     data-foco={@sala.foco_min}
     data-intervalo={@sala.intervalo_min}
     data-ciclos={@sala.ciclos}
+    data-meu-nome={@usuario_atual.nome}
   >
     <div>
       <h1 id="nome-sala">{@sala.nome}</h1><p id="tema-sala">{@sala.tema}</p>
@@ -25,32 +31,23 @@
   <div class="lobby-layout" id="tela-lobby">
     <section class="panel participants-panel">
       <div class="section-heading">
-        <h2>Participantes</h2><span class="badge neutral">3 presentes</span>
+        <h2>Participantes</h2>
+        <span class="badge neutral" id="total-presentes-lobby">
+          {total_de_presentes(@presentes)}
+        </span>
       </div>
-      <div class="person-row">
+      <%!-- Quem está na sala agora (NexoFocoWeb.Presence), com o anfitrião primeiro --%>
+      <div :for={pessoa <- @presentes} class="person-row" id={"presente-lobby-#{pessoa.id}"}>
         <div class="person-avatar">
-          <span class="avatar green perfil-avatar">LG</span><i class="presence-dot"></i>
+          <span class={["avatar", pessoa.cor]}>{iniciais_do_nome(pessoa.nome)}</span><i class="presence-dot"></i>
         </div>
         <div class="person-details">
-          <strong>Lucas Góes<small> (você)</small></strong><span>Anfitrião</span>
+          <strong>{pessoa.nome}<small :if={pessoa.voce?}> (você)</small></strong><span>{pessoa.papel}</span>
         </div>
-        <span class="badge peach" id="meu-status">Preparando</span>
-      </div>
-      <div class="person-row">
-        <div class="person-avatar">
-          <span class="avatar peach">OB</span><i class="presence-dot"></i>
-        </div>
-        <div class="person-details">
-          <strong>Otávio Bitencourt</strong><span>Participante</span>
-        </div>
-        <span class="badge green">Pronto</span>
-      </div>
-      <div class="person-row">
-        <div class="person-avatar">
-          <span class="avatar purple">MD</span><i class="presence-dot"></i>
-        </div>
-        <div class="person-details"><strong>Mateus Dias</strong><span>Participante</span></div>
-        <span class="badge green">Pronto</span>
+        <%!-- "Estou pronto" ainda só vale neste navegador: o sala.js troca o selo
+             de quem está na aba, e os outros continuam "Preparando" até a C3 (#16) --%>
+        <span :if={pessoa.voce?} class="badge peach" id="meu-status" phx-update="ignore">Preparando</span>
+        <span :if={!pessoa.voce?} class="badge peach">Preparando</span>
       </div>
       <div class="invite-box">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
@@ -76,16 +73,27 @@
         <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2" /></svg><strong id="config-ciclos">{@sala.ciclos}</strong>
         ciclos</span>
       </div>
-      <div class="lobby-start">
+      <%!-- "Começar a sessão" troca o lobby pela sessão ao vivo com comandos JS da
+           LiveView, que continuam valendo depois das atualizações do servidor.
+           O sala.js liga o cronômetro no mesmo clique. --%>
+      <div class="lobby-start" id="inicio-sessao" phx-update="ignore">
         <span><i class="dot green"></i><span id="contagem-prontos">2 de 3 pessoas prontas</span></span>
-        <button class="btn btn-primary" id="botao-comecar" disabled><svg
+        <button
+          class="btn btn-primary"
+          id="botao-comecar"
+          disabled
+          phx-click={
+            JS.add_class("escondido", to: "#tela-lobby, #rodape-lobby")
+            |> JS.remove_class("escondido", to: "#tela-ao-vivo, #rodape-ao-vivo")
+          }
+        ><svg
           class="icon"
           viewBox="0 0 24 24"
           aria-hidden="true"
         ><path d="m8 4 12 8-12 8Z"/></svg>Começar a sessão</button>
       </div>
     </section>
-    <aside class="panel goals-panel">
+    <aside class="panel goals-panel" id="painel-metas-lobby" phx-update="ignore">
       <div class="section-heading">
         <h2>Minhas metas</h2><span class="badge neutral contagem-metas">0/1</span>
       </div>
@@ -118,7 +126,8 @@
 
   <%!-- ===================== SESSÃO AO VIVO: aparece ao clicar em "Começar a sessão" ===================== --%>
   <div class="live-layout escondido" id="tela-ao-vivo">
-    <section class="timer-panel panel">
+    <%!-- O sala.js põe a classe on-break neste painel durante o intervalo --%>
+    <section class="timer-panel panel" id="painel-relogio" phx-update="ignore">
       <div class="timer-top">
         <span class="phase-pill"><svg
           class="icon"
@@ -173,7 +182,7 @@
       ><rect x="5" y="5" width="14" height="14" rx="2"/></svg>Encerrar sessão</button>
     </section>
     <aside class="live-aside">
-      <section class="panel goals-panel">
+      <section class="panel goals-panel" id="painel-metas-ao-vivo" phx-update="ignore">
         <div class="section-heading">
           <h2>Minhas metas</h2><span class="badge neutral contagem-metas">0/1</span>
         </div>
@@ -195,37 +204,24 @@
       </section>
       <section class="panel">
         <div class="section-heading">
-          <h2>Participantes</h2><span class="badge neutral">3</span>
+          <h2>Participantes</h2>
+          <span class="badge neutral" id="total-presentes-ao-vivo">{length(@presentes)}</span>
         </div>
-        <div class="person-row">
+        <div :for={pessoa <- @presentes} class="person-row" id={"presente-ao-vivo-#{pessoa.id}"}>
           <div class="person-avatar">
-            <span class="avatar green perfil-avatar">LG</span><i class="presence-dot"></i>
+            <span class={["avatar", pessoa.cor]}>{iniciais_do_nome(pessoa.nome)}</span><i class="presence-dot"></i>
           </div>
           <div class="person-details">
-            <strong>Lucas Góes<small> (você)</small></strong><span id="meu-papel">Anfitrião · 0/1 metas</span>
-          </div>
-          <span class="badge green">Presente</span>
-        </div>
-        <div class="person-row">
-          <div class="person-avatar">
-            <span class="avatar peach">OB</span><i class="presence-dot"></i>
-          </div>
-          <div class="person-details">
-            <strong>Otávio Bitencourt</strong><span>Participante · 0/1 metas</span>
-          </div>
-          <span class="badge green">Presente</span>
-        </div>
-        <div class="person-row">
-          <div class="person-avatar">
-            <span class="avatar purple">MD</span><i class="presence-dot"></i>
-          </div>
-          <div class="person-details">
-            <strong>Mateus Dias</strong><span>Participante · 0/1 metas</span>
+            <strong>{pessoa.nome}<small :if={pessoa.voce?}> (você)</small></strong>
+            <%!-- O sala.js escreve aqui quantas metas a pessoa da aba concluiu.
+                 As metas dos outros aparecem com a C3 (#16). --%>
+            <span :if={pessoa.voce?} id="meu-papel" phx-update="ignore" data-papel={pessoa.papel}>{pessoa.papel} · 0/0 metas</span>
+            <span :if={!pessoa.voce?}>{pessoa.papel}</span>
           </div>
           <span class="badge green">Presente</span>
         </div>
         <div class="group-progress">
-          <span>Metas do grupo<strong id="metas-grupo">0 / 3</strong></span>
+          <span>Metas do grupo<strong id="metas-grupo" phx-update="ignore">0 / 3</strong></span>
         </div>
       </section>
       <%!-- Cada acontecimento da sessão vira um parágrafo novo aqui (sala.js → registrarAtividade) --%>
@@ -233,7 +229,7 @@
         <h3>
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-11 12a2 2 0 0 0 4 0"/></svg>Atividade
         </h3>
-        <div id="lista-atividades"></div>
+        <div id="lista-atividades" phx-update="ignore"></div>
       </section>
     </aside>
   </div>
@@ -245,8 +241,9 @@
     ><path d="M9 21H4V3h5m5 5 4 4-4 4m-6-4h12" /></svg></button>
   </div>
 
+  <%!-- As janelas abrem e fecham pelo comum.js (classe escondido) --%>
   <:janelas>
-    <div class="modal escondido" id="modal-pular">
+    <div class="modal escondido" id="modal-pular" phx-update="ignore">
       <div class="modal-box">
         <div class="modal-header">
           <h2>Avançar para a próxima fase?</h2><button
@@ -265,7 +262,7 @@
     </div>
 
     <%!-- Ao confirmar, este formulário leva os resultados para /resumo (na URL, como um formulário GET) --%>
-    <div class="modal escondido" id="modal-encerrar">
+    <div class="modal escondido" id="modal-encerrar" phx-update="ignore">
       <form class="modal-box" id="form-resumo" action={~p"/resumo"} method="get">
         <div class="modal-header">
           <h2 id="titulo-encerrar">Encerrar a sessão do grupo?</h2><button
@@ -293,7 +290,7 @@
       </form>
     </div>
 
-    <div class="modal escondido" id="modal-sair">
+    <div class="modal escondido" id="modal-sair" phx-update="ignore">
       <div class="modal-box">
         <div class="modal-header">
           <h2>Sair da sala?</h2><button class="icon-btn fechar-modal" aria-label="Fechar"><svg

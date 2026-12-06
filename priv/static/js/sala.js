@@ -1,4 +1,9 @@
 // Sala de estudo: lobby (antes de começar) e sessão ao vivo com o cronômetro de foco e intervalo.
+//
+// A página é uma LiveView (NexoFocoWeb.SalaLive): a lista de participantes vem do servidor
+// e muda sozinha quando alguém entra ou sai. As partes que este script muda têm
+// phx-update="ignore" no HTML, para a LiveView não desfazer o que ele fez. Ao mexer em
+// outra parte da página por aqui, ponha phx-update="ignore" (e um id) nela também.
 
 // Desenhos (SVG) dos ícones que o JavaScript cria. São os mesmos usados no HTML.
 const ICONE_CHECK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
@@ -6,7 +11,7 @@ const ICONE_LIXEIRA = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
 
 // Parte 1 - Qual sala abrir
 
-// Os dados da sala vêm do servidor, nos atributos data-* de #dados-sala (veja sala_html/show.html.heex).
+// Os dados da sala vêm do servidor, nos atributos data-* de #dados-sala (veja live/sala_live.html.heex).
 // O código de convite é sorteado pelo servidor quando a sala é criada (NexoFoco.Salas.criar_sala/2).
 const dadosSala = document.querySelector("#dados-sala").dataset;
 
@@ -18,6 +23,9 @@ const sala = {
     intervalo: Number(dadosSala.intervalo),
     ciclos: Number(dadosSala.ciclos)
 };
+
+// Nome de quem está usando esta aba
+const meuNome = dadosSala.meuNome;
 
 document.querySelector("#nome-sala").textContent = sala.nome;
 document.querySelector("#tema-sala").textContent = sala.tema;
@@ -68,7 +76,7 @@ function criarLinhaMeta(meta, podeRemover) {
 
         // Só aparece no quadro "Atividade" se a sessão já tiver começado
         if (meta.feita && cronometro !== null) {
-            registrarAtividade("Lucas Góes concluiu uma meta.");
+            registrarAtividade(meuNome + " concluiu uma meta.");
         }
 
         mostrarMetas();
@@ -131,7 +139,8 @@ function mostrarMetas() {
     }
 
     legendaMetas.textContent = feitas + " de " + metas.length + " metas concluídas";
-    meuPapel.textContent = "Anfitrião · " + feitas + "/" + metas.length + " metas";
+    // data-papel vem do servidor: "Anfitrião" ou "Participante"
+    meuPapel.textContent = meuPapel.dataset.papel + " · " + feitas + "/" + metas.length + " metas";
     metasGrupo.textContent = feitas + " / " + (metas.length + METAS_DOS_OUTROS);
 }
 
@@ -192,10 +201,8 @@ botaoPronto.addEventListener("click", function () {
 
 // Parte 4 - Cronômetro da sessão
 
-const telaLobby = document.querySelector("#tela-lobby");
-const rodapeLobby = document.querySelector("#rodape-lobby");
-const telaAoVivo = document.querySelector("#tela-ao-vivo");
-const rodapeAoVivo = document.querySelector("#rodape-ao-vivo");
+// Painel do cronômetro: ganha a classe on-break durante o intervalo
+const painelRelogio = document.querySelector("#painel-relogio");
 
 const relogio = document.querySelector("#relogio");
 const anel = document.querySelector("#anel");
@@ -246,13 +253,13 @@ function mostrarRelogio() {
 // Atualiza cores, textos e bolinhas de acordo com a fase e o ciclo atuais
 function mostrarFase() {
     if (fase === "foco") {
-        telaAoVivo.classList.remove("on-break");
+        painelRelogio.classList.remove("on-break");
         iconeFoco.classList.remove("escondido");
         iconeIntervalo.classList.add("escondido");
         faseRelogio.textContent = "FOCO";
         textoFase.textContent = "Foco";
     } else {
-        telaAoVivo.classList.add("on-break");
+        painelRelogio.classList.add("on-break");
         iconeFoco.classList.add("escondido");
         iconeIntervalo.classList.remove("escondido");
         faseRelogio.textContent = "PAUSA";
@@ -350,13 +357,10 @@ function contarSegundo() {
     }
 }
 
-// "Começar a sessão": troca o lobby pela sessão ao vivo e liga o cronômetro
+// "Começar a sessão": liga o cronômetro. A troca do lobby pela sessão ao vivo fica no
+// phx-click do botão (comandos JS da LiveView), que continua valendo quando a lista de
+// participantes muda. Trocar as classes daqui seria desfeito na próxima atualização.
 botaoComecar.addEventListener("click", function () {
-    telaLobby.classList.add("escondido");
-    rodapeLobby.classList.add("escondido");
-    telaAoVivo.classList.remove("escondido");
-    rodapeAoVivo.classList.remove("escondido");
-
     registrarAtividade("Sessão iniciada.");
     mostrarFase();
     mostrarRelogio();
