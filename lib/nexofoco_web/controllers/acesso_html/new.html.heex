@@ -24,6 +24,14 @@
 
   <section class="access-form">
     <div class="access-form-inner">
+      <p
+        :if={aviso = Phoenix.Flash.get(@flash, :error)}
+        id="aviso-acesso"
+        class="notice warning"
+        role="alert"
+      >
+        {aviso}
+      </p>
       <nav class="auth-tabs" aria-label="Acesso">
         <.link
           href={~p"/"}
@@ -140,13 +148,6 @@
           aria-hidden="true"
         ><path d="M5 12h14m-5-5 5 5-5 5" /></svg></button>
       </.form>
-
-      <div class="auth-divider"><span>ou</span></div>
-      <a class="btn btn-outline full" href={~p"/dashboard"}><svg
-        class="icon"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      ><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg>Explorar demonstração</a>
     </div>
   </section>
 </main>

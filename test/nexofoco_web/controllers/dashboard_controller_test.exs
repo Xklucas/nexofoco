@@ -8,7 +8,7 @@ defmodule NexoFocoWeb.DashboardControllerTest do
   # Toda página precisa de um @usuario_atual: aqui é a Ana, posta na sessão do navegador
   setup %{conn: conn} do
     ana = usuario_fixture(nome: "Ana Souza")
-    %{conn: init_test_session(conn, usuario_id: ana.id), ana: ana}
+    %{conn: init_test_session(conn, usuario_autenticado_id: ana.id), ana: ana}
   end
 
   describe "GET /dashboard" do

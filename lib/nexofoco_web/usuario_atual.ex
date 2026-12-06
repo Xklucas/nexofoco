@@ -1,61 +1,58 @@
 defmodule NexoFocoWeb.UsuarioAtual do
   @moduledoc """
-  Coloca quem está usando o sistema em `@usuario_atual`: nos controllers, como plug
-  (no pipeline `:browser` do router), e nas LiveViews, com `on_mount`.
-
-  ## Modo demonstração (até a A2, #5)
-
-  Ainda não existe login, então:
-
-    * sem nada na sessão, `@usuario_atual` é `NexoFoco.Contas.usuario_demonstracao/0`,
-      o primeiro usuário do seed (Lucas);
-    * `?como=ID` em qualquer página troca o usuário e guarda a escolha na sessão
-      (por exemplo `/dashboard?como=2`). Serve para testar a sala com duas pessoas,
-      uma em cada navegador ou janela anônima.
-
-  A A2 tira o modo demonstração: o `usuario_id` passa a vir só do login.
+  Identifica o usuário da sessão em `@usuario_atual` e exige login nas páginas
+  internas e nas LiveViews protegidas.
   """
+  use NexoFocoWeb, :verified_routes
   import Plug.Conn
 
   alias NexoFoco.Contas
+  alias NexoFoco.Contas.Usuario
+  alias Phoenix.Controller
+  alias Phoenix.LiveView
 
-  # ---- Plug (controllers) ----
+  # O modo demonstração usava :usuario_id. A chave atual só é gravada após autenticar.
+  @chave_sessao :usuario_autenticado_id
+  @aviso "Entre na sua conta para acessar esta página."
+
+  def guardar_na_sessao(conn, usuario), do: put_session(conn, @chave_sessao, usuario.id)
 
   def init(opts), do: opts
 
+  def call(%Plug.Conn{assigns: %{usuario_atual: %Usuario{}}} = conn, :exigir_login),
+    do: conn
+
+  def call(conn, :exigir_login) do
+    conn
+    |> Controller.put_flash(:error, @aviso)
+    |> Controller.redirect(to: ~p"/")
+    |> halt()
+  end
+
   def call(conn, _opts) do
-    conn = trocar_usuario_demonstracao(conn)
-    assign(conn, :usuario_atual, buscar(get_session(conn, :usuario_id)))
+    assign(conn, :usuario_atual, Contas.buscar_usuario(get_session(conn, @chave_sessao)))
   end
-
-  defp trocar_usuario_demonstracao(%Plug.Conn{params: %{"como" => como}} = conn)
-       when is_binary(como) do
-    case Integer.parse(como) do
-      {id, ""} -> put_session(conn, :usuario_id, id)
-      _ -> conn
-    end
-  end
-
-  defp trocar_usuario_demonstracao(conn), do: conn
-
-  # ---- on_mount (LiveViews) ----
 
   @doc """
-  Usado em `live_session ..., on_mount: NexoFocoWeb.UsuarioAtual`.
-
-  Na primeira renderização (HTTP), `assign_new` reaproveita o `@usuario_atual` que o
-  plug já colocou na conn; quando o WebSocket conecta, busca de novo pela sessão.
+  Protege as rotas do `live_session` que usa `on_mount: NexoFocoWeb.UsuarioAtual`.
   """
   def on_mount(:default, _params, session, socket) do
     socket =
       Phoenix.Component.assign_new(socket, :usuario_atual, fn ->
-        buscar(session["usuario_id"])
+        Contas.buscar_usuario(session[Atom.to_string(@chave_sessao)])
       end)
 
-    {:cont, socket}
-  end
+    case socket.assigns.usuario_atual do
+      %Usuario{} ->
+        {:cont, socket}
 
-  defp buscar(usuario_id) do
-    Contas.buscar_usuario(usuario_id) || Contas.usuario_demonstracao()
+      nil ->
+        socket =
+          socket
+          |> LiveView.put_flash(:error, @aviso)
+          |> LiveView.redirect(to: ~p"/")
+
+        {:halt, socket}
+    end
   end
 end

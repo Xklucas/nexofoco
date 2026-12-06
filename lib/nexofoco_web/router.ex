@@ -8,8 +8,11 @@ defmodule NexoFocoWeb.Router do
     plug :put_root_layout, html: {NexoFocoWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
-    # @usuario_atual em toda página (modo demonstração até a A2, #5)
     plug NexoFocoWeb.UsuarioAtual
+  end
+
+  pipeline :exigir_login do
+    plug NexoFocoWeb.UsuarioAtual, :exigir_login
   end
 
   pipeline :api do
@@ -27,12 +30,12 @@ defmodule NexoFocoWeb.Router do
     get "/", AcessoController, :new
     post "/cadastro", AcessoController, :cadastrar
     post "/acesso", AcessoController, :entrar
-    # A2 (#5): delete "/acesso"
+    delete "/acesso", AcessoController, :sair
   end
 
-  # Páginas internas. A A2 (#5) acrescenta aqui o plug que exige login.
+  # Páginas internas
   scope "/", NexoFocoWeb do
-    pipe_through :browser
+    pipe_through [:browser, :exigir_login]
 
     # Frente A · Contas e acesso
     get "/configuracoes", ConfiguracaoController, :edit

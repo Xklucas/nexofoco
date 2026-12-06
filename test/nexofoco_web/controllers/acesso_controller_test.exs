@@ -50,7 +50,7 @@ defmodule NexoFocoWeb.AcessoControllerTest do
         })
 
       assert redirected_to(conn) == ~p"/dashboard"
-      assert Contas.buscar_usuario(get_session(conn, :usuario_id)).email == email
+      assert Contas.buscar_usuario(get_session(conn, :usuario_autenticado_id)).email == email
     end
 
     test "mostra o erro do e-mail repetido na aba de cadastro", %{conn: conn} do
@@ -75,11 +75,11 @@ defmodule NexoFocoWeb.AcessoControllerTest do
 
       conn =
         conn
-        |> init_test_session(usuario_id: anterior.id, temporario: "valor antigo")
+        |> init_test_session(usuario_autenticado_id: anterior.id, temporario: "valor antigo")
         |> post(~p"/acesso", %{"email" => usuario.email, "senha" => "12345678"})
 
       assert redirected_to(conn) == ~p"/dashboard"
-      assert get_session(conn, :usuario_id) == usuario.id
+      assert get_session(conn, :usuario_autenticado_id) == usuario.id
       assert get_session(conn, :temporario) == nil
     end
 
@@ -91,7 +91,40 @@ defmodule NexoFocoWeb.AcessoControllerTest do
       assert html =~ ~s(action="/acesso")
       assert html =~ ~r/id="erro-senha"[^>]*>\s*E-mail ou senha inválidos\./
       refute html =~ "senha-errada"
-      assert get_session(conn, :usuario_id) == nil
+      assert get_session(conn, :usuario_autenticado_id) == nil
+    end
+  end
+
+  describe "DELETE /acesso" do
+    test "o botão Sair encerra a sessão e o dashboard volta a exigir login", %{conn: conn} do
+      usuario = usuario_fixture()
+
+      conn =
+        conn
+        |> post(~p"/acesso", %{"email" => usuario.email, "senha" => "12345678"})
+        |> get(~p"/dashboard")
+
+      form =
+        conn |> html_response(200) |> LazyHTML.from_document() |> LazyHTML.query("#form-sair")
+
+      assert LazyHTML.attribute(form, "action") == [~p"/acesso"]
+
+      assert LazyHTML.attribute(LazyHTML.query(form, ~s(input[name="_method"])), "value") == [
+               "delete"
+             ]
+
+      [token] = LazyHTML.attribute(LazyHTML.query(form, ~s(input[name="_csrf_token"])), "value")
+
+      conn =
+        conn
+        |> recycle()
+        |> put_private(:plug_skip_csrf_protection, false)
+        |> post(~p"/acesso", %{"_method" => "delete", "_csrf_token" => token})
+
+      assert conn.method == "DELETE"
+      assert redirected_to(conn, 303) == ~p"/"
+      assert get_session(conn, :usuario_autenticado_id) == nil
+      assert conn |> get(~p"/dashboard") |> redirected_to() == ~p"/"
     end
   end
 end

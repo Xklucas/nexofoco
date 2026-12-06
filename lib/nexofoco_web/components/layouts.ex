@@ -109,11 +109,13 @@ defmodule NexoFocoWeb.Layouts do
           <div class="sidebar-profile">
             <span class="avatar green perfil-avatar">LG</span>
             <div><strong class="perfil-nome">Lucas Góes</strong></div>
-            <a class="icon-btn" href={~p"/"} aria-label="Sair da conta"><svg
-              class="icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            ><path d="M9 21H4V3h5m5 5 4 4-4 4m-6-4h12" /></svg></a>
+            <.form for={to_form(%{})} id="form-sair" action={~p"/acesso"} method="delete">
+              <button type="submit" class="icon-btn" aria-label="Sair da conta">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 21H4V3h5m5 5 4 4-4 4m-6-4h12" />
+                </svg>
+              </button>
+            </.form>
           </div>
         </div>
       </aside>

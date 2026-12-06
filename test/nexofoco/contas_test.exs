@@ -74,17 +74,4 @@ defmodule NexoFoco.ContasTest do
       assert Contas.buscar_usuario(nil) == nil
     end
   end
-
-  describe "usuario_demonstracao/0" do
-    test "é o primeiro usuário criado" do
-      primeiro = usuario_fixture()
-      _segundo = usuario_fixture()
-
-      assert Contas.usuario_demonstracao().id == primeiro.id
-    end
-
-    test "é nil com o banco vazio" do
-      assert Contas.usuario_demonstracao() == nil
-    end
-  end
 end

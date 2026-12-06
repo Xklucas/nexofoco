@@ -1,7 +1,12 @@
 defmodule NexoFocoWeb.SalaControllerTest do
   use NexoFocoWeb.ConnCase
 
+  import NexoFoco.ContasFixtures
   import NexoFoco.SalasFixtures
+
+  setup %{conn: conn} do
+    %{conn: init_test_session(conn, usuario_autenticado_id: usuario_fixture().id)}
+  end
 
   describe "GET /salas" do
     test "mostra Minhas salas ativo no menu", %{conn: conn} do

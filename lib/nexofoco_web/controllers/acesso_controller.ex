@@ -5,6 +5,7 @@ defmodule NexoFocoWeb.AcessoController do
   use NexoFocoWeb, :controller
 
   alias NexoFoco.Contas
+  alias NexoFocoWeb.UsuarioAtual
   alias Phoenix.Component
   alias Plug.CSRFProtection
 
@@ -35,13 +36,23 @@ defmodule NexoFocoWeb.AcessoController do
     end
   end
 
+  def sair(conn, _params) do
+    CSRFProtection.delete_csrf_token()
+
+    conn
+    |> clear_session()
+    |> configure_session(drop: true)
+    |> put_status(:see_other)
+    |> redirect(to: ~p"/")
+  end
+
   defp iniciar_sessao(conn, usuario) do
     CSRFProtection.delete_csrf_token()
 
     conn
     |> configure_session(renew: true)
     |> clear_session()
-    |> put_session(:usuario_id, usuario.id)
+    |> UsuarioAtual.guardar_na_sessao(usuario)
     |> redirect(to: ~p"/dashboard")
   end
 
