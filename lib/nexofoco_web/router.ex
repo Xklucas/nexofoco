@@ -59,11 +59,11 @@ defmodule NexoFocoWeb.Router do
     get "/resumo", SessaoController, :ponte
 
     # Frente C · Sala ao vivo
-    # A C2 (#15) troca esta rota por:
-    #   live_session :sala, on_mount: NexoFocoWeb.UsuarioAtual do
-    #     live "/salas/:codigo", SalaLive
-    #   end
-    get "/salas/:codigo", SalaController, :show
+    # O pipeline :exigir_login protege a primeira carga (HTTP), e o on_mount protege
+    # a conexão da LiveView, que não passa pelo pipeline.
+    live_session :sala, on_mount: NexoFocoWeb.UsuarioAtual do
+      live "/salas/:codigo", SalaLive
+    end
   end
 
   # Other scopes may use custom stacks.

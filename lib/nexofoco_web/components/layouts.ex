@@ -46,8 +46,10 @@ defmodule NexoFocoWeb.Layouts do
     ~H"""
     <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <div class="app-shell">
-      <%!-- Barra lateral: o item com a classe active vem do atributo ativo de cada página --%>
-      <aside class="sidebar" id="sidebar">
+      <%!-- Barra lateral: o item com a classe active vem do atributo ativo de cada página.
+           O comum.js abre e fecha a barra no celular (classe open); o phx-update="ignore"
+           impede que uma atualização da LiveView da sala a feche no meio do uso. --%>
+      <aside class="sidebar" id="sidebar" phx-update="ignore">
         <a class="brand" href={~p"/dashboard"} aria-label="NexoFoco, início"><span class="brand-symbol"><svg
           viewBox="0 0 36 36"
           fill="none"
@@ -156,7 +158,7 @@ defmodule NexoFocoWeb.Layouts do
     </div>
 
     <%!-- Janela "Ajuda e sobre": aparece quando comum.js remove a classe escondido --%>
-    <div class="modal escondido" id="modal-ajuda">
+    <div class="modal escondido" id="modal-ajuda" phx-update="ignore">
       <div class="modal-box">
         <div class="modal-header">
           <h2>Como funciona</h2>
