@@ -4,10 +4,11 @@
   <%!-- A sala vem do banco (SalaLive.mount). Os atributos data-* passam os mesmos
        dados para o sala.js, que monta o cronômetro com eles.
 
-       Esta página é uma LiveView: a lista de participantes é desenhada pelo servidor
-       e muda quando alguém entra ou sai. As partes que o sala.js muda têm
-       phx-update="ignore", para as atualizações do servidor não desfazerem o que o
-       script fez. Saem dessa lista com a C3 (#16) e a C4 (#17). --%>
+       Esta página é uma LiveView: participantes, metas, "Estou pronto" e a troca do
+       lobby pela sessão ao vivo são desenhados pelo servidor, com o estado do processo
+       da sala (@estado). As partes que o sala.js ainda muda (o relógio, a atividade e
+       as janelas) têm phx-update="ignore", para as atualizações do servidor não
+       desfazerem o que o script fez. O relógio sai dessa lista com a C4 (#17). --%>
   <div
     class="page-heading"
     id="dados-sala"
@@ -17,7 +18,6 @@
     data-foco={@sala.foco_min}
     data-intervalo={@sala.intervalo_min}
     data-ciclos={@sala.ciclos}
-    data-meu-nome={@usuario_atual.nome}
   >
     <div>
       <h1 id="nome-sala">{@sala.nome}</h1><p id="tema-sala">{@sala.tema}</p>
@@ -28,7 +28,7 @@
   </div>
 
   <%!-- ===================== LOBBY: antes de a sessão começar ===================== --%>
-  <div class="lobby-layout" id="tela-lobby">
+  <div class={["lobby-layout", !no_lobby?(@estado) && "escondido"]} id="tela-lobby">
     <section class="panel participants-panel">
       <div class="section-heading">
         <h2>Participantes</h2>
@@ -44,10 +44,13 @@
         <div class="person-details">
           <strong>{pessoa.nome}<small :if={pessoa.voce?}> (você)</small></strong><span>{pessoa.papel}</span>
         </div>
-        <%!-- "Estou pronto" ainda só vale neste navegador: o sala.js troca o selo
-             de quem está na aba, e os outros continuam "Preparando" até a C3 (#16) --%>
-        <span :if={pessoa.voce?} class="badge peach" id="meu-status" phx-update="ignore">Preparando</span>
-        <span :if={!pessoa.voce?} class="badge peach">Preparando</span>
+        <%!-- "Estou pronto" de cada pessoa, guardado no processo da sala --%>
+        <span
+          class={["badge", if(pronto?(@estado, pessoa), do: "green", else: "peach")]}
+          id={"status-#{pessoa.id}"}
+        >
+          {if pronto?(@estado, pessoa), do: "Pronto", else: "Preparando"}
+        </span>
       </div>
       <div class="invite-box">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
@@ -73,50 +76,81 @@
         <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2" /></svg><strong id="config-ciclos">{@sala.ciclos}</strong>
         ciclos</span>
       </div>
-      <%!-- "Começar a sessão" troca o lobby pela sessão ao vivo com comandos JS da
-           LiveView, que continuam valendo depois das atualizações do servidor.
-           O sala.js liga o cronômetro no mesmo clique. --%>
-      <div class="lobby-start" id="inicio-sessao" phx-update="ignore">
-        <span><i class="dot green"></i><span id="contagem-prontos">2 de 3 pessoas prontas</span></span>
+      <%!-- Só o anfitrião tem o botão, que libera quando todos os presentes estão
+           prontos. Quem decide é o processo da sala (SalaAoVivo.comecar/3): ao começar,
+           ele avisa todas as abas, e cada uma troca o lobby pela sessão ao vivo. --%>
+      <div class="lobby-start" id="inicio-sessao">
+        <span>
+          <i class={["dot", if(todos_prontos?(@estado, @presentes), do: "green", else: "peach")]}></i>
+          <span id="contagem-prontos">{contagem_de_prontos(@estado, @presentes)}</span>
+        </span>
         <button
+          :if={@anfitriao?}
           class="btn btn-primary"
           id="botao-comecar"
-          disabled
-          phx-click={
-            JS.add_class("escondido", to: "#tela-lobby, #rodape-lobby")
-            |> JS.remove_class("escondido", to: "#tela-ao-vivo, #rodape-ao-vivo")
-          }
+          phx-click="comecar"
+          disabled={!todos_prontos?(@estado, @presentes)}
         ><svg
           class="icon"
           viewBox="0 0 24 24"
           aria-hidden="true"
         ><path d="m8 4 12 8-12 8Z"/></svg>Começar a sessão</button>
+        <span :if={!@anfitriao?} id="aguardando-anfitriao">
+          O anfitrião começa a sessão quando todos estiverem prontos.
+        </span>
       </div>
     </section>
-    <aside class="panel goals-panel" id="painel-metas-lobby" phx-update="ignore">
+    <%!-- As metas da pessoa da aba, guardadas no processo da sala. As dos outros
+         aparecem como números na sessão ao vivo. --%>
+    <aside class="panel goals-panel" id="painel-metas-lobby">
       <div class="section-heading">
-        <h2>Minhas metas</h2><span class="badge neutral contagem-metas">0/1</span>
+        <h2>Minhas metas</h2>
+        <span class="badge neutral" id="contagem-metas-lobby">{progresso(@minhas_metas)}</span>
       </div>
-      <%!-- As metas são criadas pelo JavaScript a partir da lista "metas" (sala.js) --%>
-      <div class="goal-list" id="metas-lobby"></div>
-      <form class="goal-form" id="form-meta-lobby" novalidate>
+      <div class="goal-list" id="metas-lobby">
+        <.linha_meta
+          :for={meta <- @minhas_metas}
+          id={"meta-lobby-#{meta.id}"}
+          meta={meta}
+          removivel
+        />
+        <p :if={@minhas_metas == []} class="goals-empty">Nenhuma meta ainda.</p>
+      </div>
+      <.form
+        for={@form_meta}
+        class="goal-form"
+        id="form-meta-lobby"
+        phx-submit="adicionar_meta"
+        novalidate
+      >
         <label class="sr-only" for="nova-meta-lobby">Nova meta de estudo</label>
-        <input id="nova-meta-lobby" placeholder="Adicionar uma meta..." maxlength="150" />
+        <input
+          id="nova-meta-lobby"
+          name={@form_meta[:titulo].name}
+          value={@form_meta[:titulo].value}
+          class={@erro_meta && "invalido"}
+          placeholder="Adicionar uma meta..."
+          maxlength="150"
+          autocomplete="off"
+        />
         <button class="icon-btn" type="submit" aria-label="Adicionar meta"><svg
           class="icon"
           viewBox="0 0 24 24"
           aria-hidden="true"
         ><path d="M12 5v14M5 12h14" /></svg></button>
-      </form>
-      <span class="field-error" id="erro-meta-lobby"></span>
-      <button class="btn btn-primary full" id="botao-pronto"><svg
-        class="icon"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      ><path d="m5 12 4 4L19 6" /></svg><span id="texto-pronto">Estou pronto</span></button>
+      </.form>
+      <span class="field-error" id="erro-meta-lobby">{@erro_meta}</span>
+      <button
+        class={["btn full", if(@eu_pronto?, do: "btn-soft", else: "btn-primary")]}
+        id="botao-pronto"
+        phx-click="marcar_pronto"
+      >
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+        <span id="texto-pronto">{if @eu_pronto?, do: "Pronto", else: "Estou pronto"}</span>
+      </button>
     </aside>
   </div>
-  <div class="room-bottom" id="rodape-lobby">
+  <div class={["room-bottom", !no_lobby?(@estado) && "escondido"]} id="rodape-lobby">
     <button class="text-link danger-text botao-sair">Sair da sala<svg
       class="icon"
       viewBox="0 0 24 24"
@@ -124,8 +158,8 @@
     ><path d="M9 21H4V3h5m5 5 4 4-4 4m-6-4h12" /></svg></button>
   </div>
 
-  <%!-- ===================== SESSÃO AO VIVO: aparece ao clicar em "Começar a sessão" ===================== --%>
-  <div class="live-layout escondido" id="tela-ao-vivo">
+  <%!-- ===================== SESSÃO AO VIVO: aparece quando o anfitrião começa ===================== --%>
+  <div class={["live-layout", no_lobby?(@estado) && "escondido"]} id="tela-ao-vivo">
     <%!-- O sala.js põe a classe on-break neste painel durante o intervalo --%>
     <section class="timer-panel panel" id="painel-relogio" phx-update="ignore">
       <div class="timer-top">
@@ -182,25 +216,46 @@
       ><rect x="5" y="5" width="14" height="14" rx="2"/></svg>Encerrar sessão</button>
     </section>
     <aside class="live-aside">
-      <section class="panel goals-panel" id="painel-metas-ao-vivo" phx-update="ignore">
+      <%!-- As mesmas metas do lobby. Dá para adicionar e marcar, mas não remover. --%>
+      <section class="panel goals-panel" id="painel-metas-ao-vivo">
         <div class="section-heading">
-          <h2>Minhas metas</h2><span class="badge neutral contagem-metas">0/1</span>
+          <h2>Minhas metas</h2>
+          <span class="badge neutral" id="contagem-metas-ao-vivo">{progresso(@minhas_metas)}</span>
         </div>
-        <div class="goal-list" id="metas-ao-vivo"></div>
-        <form class="goal-form" id="form-meta-ao-vivo" novalidate>
+        <div class="goal-list" id="metas-ao-vivo">
+          <.linha_meta :for={meta <- @minhas_metas} id={"meta-ao-vivo-#{meta.id}"} meta={meta} />
+          <p :if={@minhas_metas == []} class="goals-empty">Nenhuma meta ainda.</p>
+        </div>
+        <.form
+          for={@form_meta}
+          class="goal-form"
+          id="form-meta-ao-vivo"
+          phx-submit="adicionar_meta"
+          novalidate
+        >
           <label class="sr-only" for="nova-meta-ao-vivo">Nova meta de estudo</label>
-          <input id="nova-meta-ao-vivo" placeholder="Adicionar uma meta..." maxlength="150" />
+          <input
+            id="nova-meta-ao-vivo"
+            name={@form_meta[:titulo].name}
+            value={@form_meta[:titulo].value}
+            class={@erro_meta && "invalido"}
+            placeholder="Adicionar uma meta..."
+            maxlength="150"
+            autocomplete="off"
+          />
           <button class="icon-btn" type="submit" aria-label="Adicionar meta"><svg
             class="icon"
             viewBox="0 0 24 24"
             aria-hidden="true"
           ><path d="M12 5v14M5 12h14" /></svg></button>
-        </form>
-        <span class="field-error" id="erro-meta-ao-vivo"></span>
+        </.form>
+        <span class="field-error" id="erro-meta-ao-vivo">{@erro_meta}</span>
         <div class="progress-track">
-          <div id="barra-metas"></div>
+          <div id="barra-metas" style={"width: #{porcentagem(@minhas_metas)}%"}></div>
         </div>
-        <span class="progress-caption" id="legenda-metas">0 de 1 metas concluídas</span>
+        <span class="progress-caption" id="legenda-metas">
+          {concluidas(@minhas_metas)} de {length(@minhas_metas)} metas concluídas
+        </span>
       </section>
       <section class="panel">
         <div class="section-heading">
@@ -213,15 +268,19 @@
           </div>
           <div class="person-details">
             <strong>{pessoa.nome}<small :if={pessoa.voce?}> (você)</small></strong>
-            <%!-- O sala.js escreve aqui quantas metas a pessoa da aba concluiu.
-                 As metas dos outros aparecem com a C3 (#16). --%>
-            <span :if={pessoa.voce?} id="meu-papel" phx-update="ignore" data-papel={pessoa.papel}>{pessoa.papel} · 0/0 metas</span>
-            <span :if={!pessoa.voce?}>{pessoa.papel}</span>
+            <%!-- Quantas metas a pessoa concluiu, de quantas escreveu --%>
+            <span id={"metas-de-#{pessoa.id}"}>
+              {pessoa.papel} · {progresso(SalaAoVivo.metas_de(@estado, pessoa.id))} metas
+            </span>
           </div>
           <span class="badge green">Presente</span>
         </div>
         <div class="group-progress">
-          <span>Metas do grupo<strong id="metas-grupo" phx-update="ignore">0 / 3</strong></span>
+          <span>
+            Metas do grupo<strong id="metas-grupo">{concluidas(@estado.metas)} / {length(
+              @estado.metas
+            )}</strong>
+          </span>
         </div>
       </section>
       <%!-- Cada acontecimento da sessão vira um parágrafo novo aqui (sala.js → registrarAtividade) --%>
@@ -233,7 +292,7 @@
       </section>
     </aside>
   </div>
-  <div class="room-bottom escondido" id="rodape-ao-vivo">
+  <div class={["room-bottom", no_lobby?(@estado) && "escondido"]} id="rodape-ao-vivo">
     <button class="text-link danger-text botao-sair">Sair da sala<svg
       class="icon"
       viewBox="0 0 24 24"

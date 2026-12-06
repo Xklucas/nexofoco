@@ -10,6 +10,18 @@ defmodule NexoFoco.SalaAoVivo do
   O estado (`%SalaAoVivo{}`) guarda a fase, o ciclo, os horários de início e fim da
   fase, quem está pronto e as metas, além dos números que vão para o resumo.
 
+  ## Lobby
+
+  Antes de começar, cada pessoa escreve as metas dela e marca "Estou pronto"
+  (`marcar_pronto/3`). Só o anfitrião começa a sessão, e só quando todos que estão
+  na sala marcaram que estão prontos (`comecar/3`). Quem está na sala vem do
+  `NexoFocoWeb.Presence`, que este processo não conhece: quem chama `comecar/3`
+  manda a lista.
+
+  As metas são de quem as escreveu: só a dona marca (`marcar_meta/4`) e remove
+  (`remover_meta/3`) as dela. Dá para adicionar e marcar metas também com a sessão
+  em andamento, mas remover só no lobby.
+
   ## Fases
 
       :lobby → :foco → :intervalo → :foco → ... → foco do último ciclo → :concluida
@@ -27,6 +39,8 @@ defmodule NexoFoco.SalaAoVivo do
   mensagem `{:sala_ao_vivo, evento, %SalaAoVivo{}}`. O `evento` diz o que causou a
   mudança, e o estado é o novo:
 
+    * `:pronto_mudou` - alguém marcou ou desmarcou "Estou pronto"
+    * `:metas_mudaram` - alguém adicionou, marcou ou removeu uma meta
     * `:comecou` - o anfitrião começou a sessão
     * `:pausou` e `:retomou` - o relógio parou ou voltou a andar
     * `:pulou` - alguém pulou a fase
@@ -44,9 +58,24 @@ defmodule NexoFoco.SalaAoVivo do
   @supervisor NexoFoco.SalaAoVivo.Supervisor
 
   @em_andamento [:foco, :intervalo]
+  @terminada [:concluida, :encerrada]
+
+  # O mesmo limite do título na tabela `metas` (NexoFoco.Sessoes.Meta)
+  @titulo_max 150
+  # Cada pessoa tem até este número de metas. Todo aviso leva todas as metas da
+  # sala, então uma lista sem limite pesaria para todo mundo.
+  @metas_max 20
 
   @typedoc "A fase da sessão. A pausa não é uma fase: veja `pausada?/1`."
   @type fase :: :lobby | :foco | :intervalo | :concluida | :encerrada
+
+  @typedoc "Uma meta da sessão. Veja `metas` em `t:t/0`."
+  @type meta :: %{
+          id: pos_integer(),
+          usuario_id: integer(),
+          titulo: String.t(),
+          concluida: boolean()
+        }
 
   @typedoc """
   O estado da sala:
@@ -57,9 +86,10 @@ defmodule NexoFoco.SalaAoVivo do
       Com o relógio pausado, os dois são empurrados para a frente ao retomar.
     * `pausada_em` - desde quando o relógio está parado, ou `nil` se está andando
     * `prontos` - os `usuario_id` de quem marcou "Estou pronto"
-    * `metas` - as metas da sessão, no formato de `NexoFoco.Sessoes.registrar_sessao/2`
-      (`%{usuario_id, titulo, concluida}`). Os comandos que mudam `prontos` e `metas`
-      chegam com o lobby, na C3 (#16).
+    * `metas` - as metas da sessão, na ordem em que foram escritas, no formato de
+      `NexoFoco.Sessoes.registrar_sessao/2` mais um `id`:
+      `%{id, usuario_id, titulo, concluida}`. O `id` vem de `proximo_id_meta` e só
+      vale dentro da sala.
     * `iniciada_em`, `encerrada_em`, `ciclos_concluidos`, `fases_puladas` e
       `foco_segundos` - os números do resumo da sessão
     * `ms_por_minuto` e `alarme` - uso interno: quantos milissegundos dura um minuto
@@ -73,7 +103,8 @@ defmodule NexoFoco.SalaAoVivo do
           fase_fim: DateTime.t() | nil,
           pausada_em: DateTime.t() | nil,
           prontos: MapSet.t(integer()),
-          metas: [map()],
+          metas: [meta()],
+          proximo_id_meta: pos_integer(),
           iniciada_em: DateTime.t() | nil,
           encerrada_em: DateTime.t() | nil,
           ciclos_concluidos: non_neg_integer(),
@@ -91,6 +122,7 @@ defmodule NexoFoco.SalaAoVivo do
             pausada_em: nil,
             prontos: MapSet.new(),
             metas: [],
+            proximo_id_meta: 1,
             iniciada_em: nil,
             encerrada_em: nil,
             ciclos_concluidos: 0,
@@ -125,14 +157,67 @@ defmodule NexoFoco.SalaAoVivo do
     end
   end
 
-  ## Comandos
+  ## Comandos do lobby
+
+  @doc """
+  Marca (`pronto? = true`) ou desmarca "Estou pronto" para a pessoa. Só vale no lobby.
+
+  Devolve `:ok`, `{:error, :ja_comecou}` ou `{:error, :sala_fechada}`.
+  """
+  def marcar_pronto(codigo, usuario_id, pronto?) when is_boolean(pronto?) do
+    chamar(codigo, {:marcar_pronto, usuario_id, pronto?})
+  end
+
+  @doc """
+  Adiciona uma meta da pessoa, ainda não concluída, no fim da lista. Vale no lobby e
+  com a sessão em andamento.
+
+  O título perde os espaços das pontas e precisa ter de 1 a #{@titulo_max} caracteres.
+  Cada pessoa tem até #{@metas_max} metas.
+
+  Devolve `{:ok, meta}` ou `{:error, motivo}`, com o `motivo` `:titulo_vazio`,
+  `:titulo_longo`, `:metas_demais`, `:sessao_terminou` ou `:sala_fechada`.
+  """
+  def adicionar_meta(codigo, usuario_id, titulo) when is_binary(titulo) do
+    chamar(codigo, {:adicionar_meta, usuario_id, titulo})
+  end
+
+  @doc """
+  Marca a meta como concluída (`concluida? = true`) ou não. Vale no lobby e com a
+  sessão em andamento, e só para a dona da meta.
+
+  Devolve `:ok` ou `{:error, motivo}`, com o `motivo` `:meta_nao_encontrada` (também
+  quando a meta é de outra pessoa), `:sessao_terminou` ou `:sala_fechada`.
+  """
+  def marcar_meta(codigo, usuario_id, meta_id, concluida?) when is_boolean(concluida?) do
+    chamar(codigo, {:marcar_meta, usuario_id, meta_id, concluida?})
+  end
+
+  @doc """
+  Remove a meta. Só vale no lobby, e só para a dona da meta.
+
+  Devolve `:ok` ou `{:error, motivo}`, com o `motivo` `:meta_nao_encontrada`,
+  `:ja_comecou` ou `:sala_fechada`.
+  """
+  def remover_meta(codigo, usuario_id, meta_id) do
+    chamar(codigo, {:remover_meta, usuario_id, meta_id})
+  end
+
+  ## Comandos da sessão
 
   @doc """
   Começa a sessão: sai do lobby para o foco do ciclo 1.
 
-  Devolve `:ok`, `{:error, :ja_comecou}` ou `{:error, :sala_fechada}`.
+  Só o anfitrião da sala começa, e só quando ele e todos os `presentes` (os
+  `usuario_id` de quem está na sala agora) marcaram "Estou pronto". Veja
+  `todos_prontos?/2`.
+
+  Devolve `:ok` ou `{:error, motivo}`, com o `motivo` `:so_o_anfitriao`,
+  `:faltam_prontos`, `:ja_comecou` ou `:sala_fechada`.
   """
-  def comecar(codigo), do: chamar(codigo, :comecar)
+  def comecar(codigo, usuario_id, presentes) when is_list(presentes) do
+    chamar(codigo, {:comecar, usuario_id, presentes})
+  end
 
   @doc """
   Para o relógio. Pausar uma sala já pausada não muda nada e também devolve `:ok`.
@@ -189,6 +274,24 @@ defmodule NexoFoco.SalaAoVivo do
   @doc "Se a sessão está em andamento (no foco ou no intervalo, pausada ou não)."
   def em_andamento?(%__MODULE__{fase: fase}), do: fase in @em_andamento
 
+  ## Contas do lobby
+
+  @doc "Se a pessoa marcou \"Estou pronto\"."
+  def pronto?(%__MODULE__{prontos: prontos}, usuario_id), do: MapSet.member?(prontos, usuario_id)
+
+  @doc """
+  Se todas essas pessoas (`usuario_id`) marcaram "Estou pronto". É a regra que
+  `comecar/3` usa, com o anfitrião junto dos presentes.
+  """
+  def todos_prontos?(%__MODULE__{} = estado, usuario_ids) do
+    Enum.all?(usuario_ids, &pronto?(estado, &1))
+  end
+
+  @doc "As metas da pessoa, na ordem em que foram escritas."
+  def metas_de(%__MODULE__{metas: metas}, usuario_id) do
+    Enum.filter(metas, &(&1.usuario_id == usuario_id))
+  end
+
   ## Processo
 
   @doc """
@@ -234,15 +337,100 @@ defmodule NexoFoco.SalaAoVivo do
   @impl true
   def handle_call(:estado, _from, estado), do: {:reply, estado, estado}
 
-  def handle_call(:comecar, _from, %{fase: :lobby} = estado) do
-    agora = DateTime.utc_now()
+  def handle_call({:marcar_pronto, usuario_id, pronto?}, _from, %{fase: :lobby} = estado) do
+    prontos =
+      if pronto?,
+        do: MapSet.put(estado.prontos, usuario_id),
+        else: MapSet.delete(estado.prontos, usuario_id)
 
-    %{estado | iniciada_em: agora}
-    |> entrar_na_fase(:foco, agora, agora)
-    |> responder(:comecou)
+    mudar(estado, %{estado | prontos: prontos}, :pronto_mudou)
   end
 
-  def handle_call(:comecar, _from, estado), do: {:reply, {:error, :ja_comecou}, estado}
+  def handle_call({:marcar_pronto, _usuario_id, _pronto?}, _from, estado),
+    do: {:reply, {:error, :ja_comecou}, estado}
+
+  def handle_call({:adicionar_meta, _usuario_id, _titulo}, _from, %{fase: fase} = estado)
+      when fase in @terminada,
+      do: {:reply, {:error, :sessao_terminou}, estado}
+
+  def handle_call({:adicionar_meta, usuario_id, titulo}, _from, estado) do
+    with {:ok, titulo} <- validar_titulo(titulo),
+         :ok <- cabe_mais_uma_meta(estado, usuario_id) do
+      meta = %{
+        id: estado.proximo_id_meta,
+        usuario_id: usuario_id,
+        titulo: titulo,
+        concluida: false
+      }
+
+      estado =
+        %{estado | metas: estado.metas ++ [meta], proximo_id_meta: meta.id + 1}
+        |> avisar(:metas_mudaram)
+
+      {:reply, {:ok, meta}, estado}
+    else
+      erro -> {:reply, erro, estado}
+    end
+  end
+
+  def handle_call(
+        {:marcar_meta, _usuario_id, _meta_id, _concluida?},
+        _from,
+        %{fase: fase} = estado
+      )
+      when fase in @terminada,
+      do: {:reply, {:error, :sessao_terminou}, estado}
+
+  def handle_call({:marcar_meta, usuario_id, meta_id, concluida?}, _from, estado) do
+    case buscar_meta(estado, usuario_id, meta_id) do
+      nil ->
+        {:reply, {:error, :meta_nao_encontrada}, estado}
+
+      meta ->
+        metas =
+          Enum.map(estado.metas, fn
+            %{id: ^meta_id} -> %{meta | concluida: concluida?}
+            outra -> outra
+          end)
+
+        mudar(estado, %{estado | metas: metas}, :metas_mudaram)
+    end
+  end
+
+  def handle_call({:remover_meta, usuario_id, meta_id}, _from, %{fase: :lobby} = estado) do
+    case buscar_meta(estado, usuario_id, meta_id) do
+      nil ->
+        {:reply, {:error, :meta_nao_encontrada}, estado}
+
+      meta ->
+        %{estado | metas: List.delete(estado.metas, meta)}
+        |> responder(:metas_mudaram)
+    end
+  end
+
+  def handle_call({:remover_meta, _usuario_id, _meta_id}, _from, estado),
+    do: {:reply, {:error, :ja_comecou}, estado}
+
+  # Primeiro a fase, depois quem pede, depois quem está pronto
+  def handle_call({:comecar, usuario_id, presentes}, _from, %{fase: :lobby} = estado) do
+    cond do
+      usuario_id != estado.sala.anfitriao_id ->
+        {:reply, {:error, :so_o_anfitriao}, estado}
+
+      not todos_prontos?(estado, [usuario_id | presentes]) ->
+        {:reply, {:error, :faltam_prontos}, estado}
+
+      true ->
+        agora = DateTime.utc_now()
+
+        %{estado | iniciada_em: agora}
+        |> entrar_na_fase(:foco, agora, agora)
+        |> responder(:comecou)
+    end
+  end
+
+  def handle_call({:comecar, _usuario_id, _presentes}, _from, estado),
+    do: {:reply, {:error, :ja_comecou}, estado}
 
   def handle_call(_comando, _from, %{fase: fase} = estado) when fase not in @em_andamento do
     {:reply, {:error, :nao_esta_em_andamento}, estado}
@@ -305,6 +493,29 @@ defmodule NexoFoco.SalaAoVivo do
   end
 
   def handle_info({:fim_da_fase, _alarme_antigo}, estado), do: {:noreply, estado}
+
+  ## Metas
+
+  defp validar_titulo(titulo) do
+    titulo = String.trim(titulo)
+
+    cond do
+      titulo == "" -> {:error, :titulo_vazio}
+      String.length(titulo) > @titulo_max -> {:error, :titulo_longo}
+      true -> {:ok, titulo}
+    end
+  end
+
+  defp cabe_mais_uma_meta(estado, usuario_id) do
+    if length(metas_de(estado, usuario_id)) < @metas_max,
+      do: :ok,
+      else: {:error, :metas_demais}
+  end
+
+  # A meta com esse id, se for da pessoa. A de outra pessoa conta como não encontrada.
+  defp buscar_meta(estado, usuario_id, meta_id) do
+    Enum.find(estado.metas, &(&1.id == meta_id and &1.usuario_id == usuario_id))
+  end
 
   ## Trocas de fase
 
@@ -387,6 +598,11 @@ defmodule NexoFoco.SalaAoVivo do
   defp responder(estado, evento) do
     {:reply, :ok, avisar(estado, evento)}
   end
+
+  # Um comando que não muda nada (marcar de novo o que já estava marcado) responde
+  # `:ok` sem avisar ninguém.
+  defp mudar(estado, estado, _evento), do: {:reply, :ok, estado}
+  defp mudar(_estado, novo_estado, evento), do: responder(novo_estado, evento)
 
   defp avisar(estado, evento) do
     Phoenix.PubSub.broadcast(

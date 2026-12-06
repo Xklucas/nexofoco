@@ -1,13 +1,16 @@
-// Sala de estudo: lobby (antes de começar) e sessão ao vivo com o cronômetro de foco e intervalo.
+// Sala de estudo: o cronômetro de foco e intervalo da sessão ao vivo.
 //
-// A página é uma LiveView (NexoFocoWeb.SalaLive): a lista de participantes vem do servidor
-// e muda sozinha quando alguém entra ou sai. As partes que este script muda têm
-// phx-update="ignore" no HTML, para a LiveView não desfazer o que ele fez. Ao mexer em
-// outra parte da página por aqui, ponha phx-update="ignore" (e um id) nela também.
+// A página é uma LiveView (NexoFocoWeb.SalaLive): participantes, metas, "Estou pronto" e
+// a troca do lobby pela sessão ao vivo vêm do servidor. Este script cuida do relógio, do
+// quadro "Atividade" e das janelas, até a C4 (#17) levar o relógio para o servidor.
+// As partes que ele muda têm phx-update="ignore" no HTML, para a LiveView não desfazer o
+// que ele fez. Ao mexer em outra parte da página por aqui, ponha phx-update="ignore" (e
+// um id) nela também.
+//
+// O servidor avisa o script por eventos "phx:..." na janela (push_event na SalaLive).
 
-// Desenhos (SVG) dos ícones que o JavaScript cria. São os mesmos usados no HTML.
+// Desenho (SVG) do ícone que o JavaScript cria. É o mesmo usado no HTML.
 const ICONE_CHECK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
-const ICONE_LIXEIRA = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
 
 // Parte 1 - Qual sala abrir
 
@@ -24,9 +27,6 @@ const sala = {
     ciclos: Number(dadosSala.ciclos)
 };
 
-// Nome de quem está usando esta aba
-const meuNome = dadosSala.meuNome;
-
 document.querySelector("#nome-sala").textContent = sala.nome;
 document.querySelector("#tema-sala").textContent = sala.tema;
 document.querySelector("#codigo-sala").textContent = sala.codigo;
@@ -35,171 +35,18 @@ document.querySelector("#config-foco").textContent = sala.foco + " min";
 document.querySelector("#config-intervalo").textContent = sala.intervalo + " min";
 document.querySelector("#config-ciclos").textContent = sala.ciclos;
 
-// Parte 2 - Minhas metas (a mesma lista aparece no lobby e na sessão ao vivo)
-
-let metas = [];
-
-// Otávio e Mateus têm uma meta cada, ainda não concluída
-const METAS_DOS_OUTROS = 2;
-
-const listaMetasLobby = document.querySelector("#metas-lobby");
-const listaMetasAoVivo = document.querySelector("#metas-ao-vivo");
-const contagensMetas = document.querySelectorAll(".contagem-metas");
-const barraMetas = document.querySelector("#barra-metas");
-const legendaMetas = document.querySelector("#legenda-metas");
-const meuPapel = document.querySelector("#meu-papel");
-const metasGrupo = document.querySelector("#metas-grupo");
-
-// Cria a linha de uma meta: caixa de marcar, título e (no lobby) botão de remover
-function criarLinhaMeta(meta, podeRemover) {
-    const linha = document.createElement("div");
-    linha.classList.add("goal-row");
-
-    if (meta.feita) {
-        linha.classList.add("done");
-    }
-
-    const rotulo = document.createElement("label");
-    const caixa = document.createElement("input");
-    caixa.type = "checkbox";
-    caixa.checked = meta.feita;
-
-    const titulo = document.createElement("span");
-    titulo.textContent = meta.titulo;
-
-    rotulo.append(caixa);
-    rotulo.append(titulo);
-    linha.append(rotulo);
-
-    caixa.addEventListener("change", function () {
-        meta.feita = caixa.checked;
-
-        // Só aparece no quadro "Atividade" se a sessão já tiver começado
-        if (meta.feita && cronometro !== null) {
-            registrarAtividade(meuNome + " concluiu uma meta.");
-        }
-
-        mostrarMetas();
-    });
-
-    if (podeRemover) {
-        const botaoRemover = document.createElement("button");
-        botaoRemover.classList.add("icon-btn");
-        botaoRemover.setAttribute("aria-label", "Remover meta");
-        botaoRemover.innerHTML = ICONE_LIXEIRA;
-
-        botaoRemover.addEventListener("click", function () {
-            metas = metas.filter(function (outraMeta) {
-                return outraMeta !== meta;
-            });
-            mostrarMetas();
-        });
-
-        linha.append(botaoRemover);
-    }
-
-    return linha;
-}
-
-function criarAvisoSemMetas() {
-    const aviso = document.createElement("p");
-    aviso.classList.add("goals-empty");
-    aviso.textContent = "Nenhuma meta ainda.";
-    return aviso;
-}
-
-// Desenha as duas listas de metas e atualiza os contadores
-function mostrarMetas() {
-    listaMetasLobby.innerHTML = "";
-    listaMetasAoVivo.innerHTML = "";
-
-    let feitas = 0;
-
-    metas.forEach(function (meta) {
-        if (meta.feita) {
-            feitas++;
-        }
-        listaMetasLobby.append(criarLinhaMeta(meta, true));
-        listaMetasAoVivo.append(criarLinhaMeta(meta, false));
-    });
-
-    if (metas.length === 0) {
-        listaMetasLobby.append(criarAvisoSemMetas());
-        listaMetasAoVivo.append(criarAvisoSemMetas());
-    }
-
-    contagensMetas.forEach(function (contagem) {
-        contagem.textContent = feitas + "/" + metas.length;
-    });
-
-    if (metas.length > 0) {
-        barraMetas.style.width = (feitas / metas.length * 100) + "%";
-    } else {
-        barraMetas.style.width = "0%";
-    }
-
-    legendaMetas.textContent = feitas + " de " + metas.length + " metas concluídas";
-    // data-papel vem do servidor: "Anfitrião" ou "Participante"
-    meuPapel.textContent = meuPapel.dataset.papel + " · " + feitas + "/" + metas.length + " metas";
-    metasGrupo.textContent = feitas + " / " + (metas.length + METAS_DOS_OUTROS);
-}
-
-// Formulários "Adicionar uma meta" (um no lobby e outro na sessão ao vivo)
-function prepararFormularioMeta(formulario, campo, erro) {
-    formulario.addEventListener("submit", function (event) {
-        event.preventDefault();
-
-        if (campo.value === "") {
-            erro.textContent = "Escreva a meta antes de adicionar.";
-            campo.classList.add("invalido");
-            return;
-        }
-
-        erro.textContent = "";
-        campo.classList.remove("invalido");
-        metas.push({ titulo: campo.value, feita: false });
+// Parte 2 - Minhas metas
+//
+// As metas ficam no servidor. Depois que ele aceita uma meta nova, o campo em que a
+// pessoa digitou precisa ficar vazio para a próxima, mas a LiveView não muda o campo
+// que está com o foco. Por isso o servidor avisa, e o script limpa.
+window.addEventListener("phx:meta_adicionada", function () {
+    document.querySelectorAll(".goal-form input").forEach(function (campo) {
         campo.value = "";
-        mostrarMetas();
     });
-}
-
-prepararFormularioMeta(document.querySelector("#form-meta-lobby"), document.querySelector("#nova-meta-lobby"), document.querySelector("#erro-meta-lobby"));
-prepararFormularioMeta(document.querySelector("#form-meta-ao-vivo"), document.querySelector("#nova-meta-ao-vivo"), document.querySelector("#erro-meta-ao-vivo"));
-
-mostrarMetas();
-
-// Parte 3 - "Estou pronto": o anfitrião só pode começar quando todos estiverem prontos
-
-const botaoPronto = document.querySelector("#botao-pronto");
-const textoPronto = document.querySelector("#texto-pronto");
-const meuStatus = document.querySelector("#meu-status");
-const contagemProntos = document.querySelector("#contagem-prontos");
-const botaoComecar = document.querySelector("#botao-comecar");
-
-let estouPronto = false;
-
-botaoPronto.addEventListener("click", function () {
-    estouPronto = !estouPronto;
-
-    botaoPronto.classList.toggle("btn-primary");
-    botaoPronto.classList.toggle("btn-soft");
-    meuStatus.classList.toggle("peach");
-    meuStatus.classList.toggle("green");
-
-    if (estouPronto) {
-        textoPronto.textContent = "Pronto";
-        meuStatus.textContent = "Pronto";
-        contagemProntos.textContent = "3 de 3 pessoas prontas";
-        botaoComecar.disabled = false;
-    } else {
-        textoPronto.textContent = "Estou pronto";
-        meuStatus.textContent = "Preparando";
-        contagemProntos.textContent = "2 de 3 pessoas prontas";
-        botaoComecar.disabled = true;
-    }
 });
 
-// Parte 4 - Cronômetro da sessão
+// Parte 3 - Cronômetro da sessão
 
 // Painel do cronômetro: ganha a classe on-break durante o intervalo
 const painelRelogio = document.querySelector("#painel-relogio");
@@ -357,17 +204,26 @@ function contarSegundo() {
     }
 }
 
-// "Começar a sessão": liga o cronômetro. A troca do lobby pela sessão ao vivo fica no
-// phx-click do botão (comandos JS da LiveView), que continua valendo quando a lista de
-// participantes muda. Trocar as classes daqui seria desfeito na próxima atualização.
-botaoComecar.addEventListener("click", function () {
+// A sessão começou: o anfitrião clicou em "Começar a sessão" e o processo da sala avisou
+// todas as abas. A troca do lobby pela sessão ao vivo é feita pela LiveView; aqui só se
+// liga o cronômetro. Quem abre a sala com a sessão em andamento também recebe o aviso.
+window.addEventListener("phx:sessao_comecou", function () {
+    if (cronometro !== null) {
+        return;
+    }
+
     registrarAtividade("Sessão iniciada.");
     mostrarFase();
     mostrarRelogio();
     cronometro = setInterval(contarSegundo, 1000);
 });
 
-// Parte 5 - Pausar, pular fase e encerrar
+// Acontecimentos que vêm do servidor, como "Bia concluiu uma meta."
+window.addEventListener("phx:atividade", function (event) {
+    registrarAtividade(event.detail.texto);
+});
+
+// Parte 4 - Pausar, pular fase e encerrar
 
 const botaoPausar = document.querySelector("#botao-pausar");
 const iconePausar = document.querySelector("#icone-pausar");
@@ -436,24 +292,9 @@ formResumo.addEventListener("submit", function () {
     document.querySelector("#resumo-ciclos").value = ciclosConcluidos;
     document.querySelector("#resumo-planejados").value = sala.ciclos;
     document.querySelector("#resumo-puladas").value = fasesPuladas;
-
-    // Uma meta = um campo invisível. O nome do campo diz se ela foi concluída.
-    metas.forEach(function (meta) {
-        const campo = document.createElement("input");
-        campo.type = "hidden";
-        campo.value = meta.titulo;
-
-        if (meta.feita) {
-            campo.name = "meta_feita";
-        } else {
-            campo.name = "meta_pendente";
-        }
-
-        formResumo.append(campo);
-    });
 });
 
-// Parte 6 - Sair da sala
+// Parte 5 - Sair da sala
 
 const janelaSair = document.querySelector("#modal-sair");
 const botoesSair = document.querySelectorAll(".botao-sair");

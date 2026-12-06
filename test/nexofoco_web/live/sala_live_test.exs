@@ -5,6 +5,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
   import NexoFoco.ContasFixtures
   import NexoFoco.SalasFixtures
 
+  alias NexoFoco.SalaAoVivo
   alias NexoFocoWeb.Presence
   alias Phoenix.Socket.Broadcast
 
@@ -15,7 +16,17 @@ defmodule NexoFocoWeb.SalaLiveTest do
     bia = usuario_fixture(nome: "Bia Lima", cor: "purple")
     sala = sala_fixture(nome: "Estruturas de Dados", foco_min: 50, anfitriao: ana)
 
+    # A primeira aba abre o processo da sala no DynamicSupervisor da aplicação, que
+    # não morre com o teste
+    on_exit(fn -> fechar_sala(sala.codigo) end)
+
     %{ana: ana, bia: bia, sala: sala}
+  end
+
+  defp fechar_sala(codigo) do
+    if pid = SalaAoVivo.buscar(codigo) do
+      DynamicSupervisor.terminate_child(NexoFoco.SalaAoVivo.Supervisor, pid)
+    end
   end
 
   # Uma aba de `usuario` aberta na sala
@@ -91,11 +102,11 @@ defmodule NexoFocoWeb.SalaLiveTest do
 
       assert has_element?(view_ana, "#presente-lobby-#{ctx.ana.id}", "(você)")
       assert has_element?(view_ana, "#presente-lobby-#{ctx.ana.id}", "Anfitrião")
-      assert has_element?(view_ana, ~s(#meu-papel[data-papel="Anfitrião"]))
+      assert has_element?(view_ana, "#metas-de-#{ctx.ana.id}", "Anfitrião")
 
       assert has_element?(view_bia, "#presente-lobby-#{ctx.bia.id}", "(você)")
       assert has_element?(view_bia, "#presente-lobby-#{ctx.bia.id}", "Participante")
-      assert has_element?(view_bia, ~s(#meu-papel[data-papel="Participante"]))
+      assert has_element?(view_bia, "#metas-de-#{ctx.bia.id}", "Participante")
       refute has_element?(view_bia, "#presente-lobby-#{ctx.ana.id}", "(você)")
     end
 
@@ -165,30 +176,238 @@ defmodule NexoFocoWeb.SalaLiveTest do
         |> html_response(200)
         |> LazyHTML.from_document()
 
-      # O sala.js roda nessa primeira carga e procura estes elementos
-      refute Enum.empty?(LazyHTML.query(html, "#presente-lobby-#{ctx.bia.id} #meu-status"))
-      refute Enum.empty?(LazyHTML.query(html, "#presente-ao-vivo-#{ctx.bia.id} #meu-papel"))
+      assert html |> LazyHTML.query("#presente-lobby-#{ctx.bia.id}") |> LazyHTML.text() =~
+               "(você)"
+
+      assert html |> LazyHTML.query("#status-#{ctx.bia.id}") |> LazyHTML.text() =~ "Preparando"
+    end
+  end
+
+  # Uma pessoa clica em "Estou pronto" (ou em "Pronto", para desmarcar)
+  defp clicar_pronto(view), do: view |> element("#botao-pronto") |> render_click()
+
+  defp adicionar_meta(view, titulo, form \\ "#form-meta-lobby") do
+    view |> form(form, meta: %{titulo: titulo}) |> render_submit()
+  end
+
+  # As mudanças chegam às outras abas por mensagem do processo da sala, que avisa
+  # antes de responder ao comando. Quando a aba que clicou termina, o aviso já está
+  # na caixa de mensagens das outras, e elas o tratam antes da próxima pergunta do
+  # teste.
+
+  describe "\"Estou pronto\"" do
+    test "marcar e desmarcar aparece para todos", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+
+      assert has_element?(view_ana, "#status-#{ctx.bia.id}.peach", "Preparando")
+      assert has_element?(view_ana, "#contagem-prontos", "0 de 2 pessoas prontas")
+
+      clicar_pronto(view_bia)
+
+      for view <- [view_ana, view_bia] do
+        assert has_element?(view, "#status-#{ctx.bia.id}.green", "Pronto")
+        assert has_element?(view, "#status-#{ctx.ana.id}.peach", "Preparando")
+        assert has_element?(view, "#contagem-prontos", "1 de 2 pessoas prontas")
+      end
+
+      assert has_element?(view_bia, "#botao-pronto.btn-soft", "Pronto")
+
+      clicar_pronto(view_bia)
+
+      assert has_element?(view_ana, "#status-#{ctx.bia.id}.peach", "Preparando")
+      assert has_element?(view_bia, "#botao-pronto.btn-primary", "Estou pronto")
+    end
+  end
+
+  describe "começar a sessão" do
+    test "só o anfitrião tem o botão, que libera quando todos estão prontos", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+
+      refute has_element?(view_bia, "#botao-comecar")
+      assert has_element?(view_bia, "#aguardando-anfitriao")
+      assert has_element?(view_ana, "#botao-comecar[disabled]")
+
+      clicar_pronto(view_ana)
+      assert has_element?(view_ana, "#botao-comecar[disabled]")
+
+      clicar_pronto(view_bia)
+      assert has_element?(view_ana, "#contagem-prontos", "2 de 2 pessoas prontas")
+      assert has_element?(view_ana, "#botao-comecar:not([disabled])")
+    end
+
+    test "o anfitrião começa e a sessão ao vivo aparece para todos", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+      clicar_pronto(view_ana)
+      clicar_pronto(view_bia)
+
+      assert has_element?(view_bia, "#tela-ao-vivo.escondido")
+
+      view_ana |> element("#botao-comecar") |> render_click()
+
+      for view <- [view_ana, view_bia] do
+        assert has_element?(view, "#tela-lobby.escondido")
+        assert has_element?(view, "#rodape-lobby.escondido")
+        assert has_element?(view, "#tela-ao-vivo:not(.escondido)")
+        assert has_element?(view, "#rodape-ao-vivo:not(.escondido)")
+        # O sala.js liga o cronômetro com este aviso
+        assert_push_event(view, "sessao_comecou", %{})
+      end
+
+      assert %SalaAoVivo{fase: :foco} = SalaAoVivo.estado(ctx.sala.codigo)
+    end
+
+    test "um participante não começa, mesmo mandando o evento sem o botão", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+      clicar_pronto(view_ana)
+      clicar_pronto(view_bia)
+
+      assert render_click(view_bia, "comecar", %{}) =~ "Só o anfitrião pode começar a sessão."
+      assert %SalaAoVivo{fase: :lobby} = SalaAoVivo.estado(ctx.sala.codigo)
+    end
+
+    test "com alguém se preparando, o anfitrião não começa", ctx do
+      Presence.inscrever(ctx.sala.codigo)
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      _view_bia = abrir_aba(ctx.bia, ctx.sala)
+      esperar_entrada(ctx.bia)
+      clicar_pronto(view_ana)
+
+      # O botão está desabilitado: o evento vai direto, como se alguém o forçasse
+      assert render_click(view_ana, "comecar", %{}) =~ "Ainda tem gente se preparando."
+      assert has_element?(view_ana, "#tela-lobby:not(.escondido)")
+    end
+
+    test "quem abre a sala com a sessão em andamento cai na sessão ao vivo", ctx do
+      {:ok, _pid} = SalaAoVivo.abrir(ctx.sala)
+      :ok = SalaAoVivo.marcar_pronto(ctx.sala.codigo, ctx.ana.id, true)
+      :ok = SalaAoVivo.comecar(ctx.sala.codigo, ctx.ana.id, [])
+
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+
+      assert has_element?(view_bia, "#tela-ao-vivo:not(.escondido)")
+      assert has_element?(view_bia, "#tela-lobby.escondido")
+      assert_push_event(view_bia, "sessao_comecou", %{})
+    end
+  end
+
+  describe "metas" do
+    test "a meta nova aparece em Minhas metas e conta para todos", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+
+      assert has_element?(view_bia, "#metas-lobby", "Nenhuma meta ainda.")
+
+      adicionar_meta(view_bia, "  Ler o capítulo 3  ")
+
+      [meta] = SalaAoVivo.estado(ctx.sala.codigo).metas
+      assert has_element?(view_bia, "#meta-lobby-#{meta.id}", "Ler o capítulo 3")
+      assert has_element?(view_bia, "#meta-ao-vivo-#{meta.id}", "Ler o capítulo 3")
+      assert has_element?(view_bia, "#contagem-metas-lobby", "0/1")
+      refute has_element?(view_bia, "#metas-lobby", "Nenhuma meta ainda.")
+      # O sala.js limpa o campo com este aviso
+      assert_push_event(view_bia, "meta_adicionada", %{})
+
+      # As metas da Bia não entram em Minhas metas da Ana, mas contam para o grupo
+      refute has_element?(view_ana, "#meta-lobby-#{meta.id}")
+      assert has_element?(view_ana, "#metas-de-#{ctx.bia.id}", "Participante · 0/1 metas")
+      assert has_element?(view_ana, "#metas-grupo", "0 / 1")
+    end
+
+    test "uma meta vazia mostra o erro e não entra na sala", ctx do
+      view = abrir_aba(ctx.bia, ctx.sala)
+
+      adicionar_meta(view, "   ")
+
+      assert has_element?(view, "#erro-meta-lobby", "Escreva a meta antes de adicionar.")
+      assert has_element?(view, "#nova-meta-lobby.invalido")
+      assert SalaAoVivo.estado(ctx.sala.codigo).metas == []
+
+      # A próxima meta que dá certo tira o erro
+      adicionar_meta(view, "Resumo")
+      refute has_element?(view, "#nova-meta-lobby.invalido")
+      assert has_element?(view, "#erro-meta-lobby:empty")
+    end
+
+    test "marcar e remover a meta aparece para todos", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+      adicionar_meta(view_bia, "Resumo")
+      [meta] = SalaAoVivo.estado(ctx.sala.codigo).metas
+
+      view_bia |> element("#meta-lobby-#{meta.id} input[type=checkbox]") |> render_click()
+
+      assert has_element?(view_bia, "#meta-lobby-#{meta.id}.done input[checked]")
+      assert has_element?(view_bia, "#legenda-metas", "1 de 1 metas concluídas")
+      assert has_element?(view_bia, ~s(#barra-metas[style="width: 100%"]))
+      assert has_element?(view_ana, "#metas-de-#{ctx.bia.id}", "1/1 metas")
+      assert has_element?(view_ana, "#metas-grupo", "1 / 1")
+
+      view_bia |> element("#meta-lobby-#{meta.id} button") |> render_click()
+
+      refute has_element?(view_bia, "#meta-lobby-#{meta.id}")
+      assert has_element?(view_ana, "#metas-grupo", "0 / 0")
+    end
+
+    test "ninguém mexe na meta de outra pessoa pela página", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+      adicionar_meta(view_bia, "Resumo")
+      [meta] = SalaAoVivo.estado(ctx.sala.codigo).metas
+
+      assert render_click(view_ana, "remover_meta", %{"id" => to_string(meta.id)}) =~
+               "Essa meta não está mais na sala."
+
+      render_click(view_ana, "marcar_meta", %{"id" => to_string(meta.id), "concluida" => "true"})
+
+      assert SalaAoVivo.estado(ctx.sala.codigo).metas == [meta]
+    end
+
+    test "na sessão ao vivo, a meta concluída vai para a atividade de todos", ctx do
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      view_bia = abrir_aba(ctx.bia, ctx.sala)
+      clicar_pronto(view_ana)
+      clicar_pronto(view_bia)
+      view_ana |> element("#botao-comecar") |> render_click()
+
+      # Na sessão ao vivo, a meta entra pelo formulário de lá e não tem botão de remover
+      adicionar_meta(view_bia, "Lista 2", "#form-meta-ao-vivo")
+      [meta] = SalaAoVivo.estado(ctx.sala.codigo).metas
+      refute has_element?(view_bia, "#meta-ao-vivo-#{meta.id} button")
+
+      view_bia |> element("#meta-ao-vivo-#{meta.id} input[type=checkbox]") |> render_click()
+
+      for view <- [view_ana, view_bia] do
+        assert_push_event(view, "atividade", %{texto: "Bia Lima concluiu uma meta."})
+      end
     end
   end
 
   describe "convivência com o sala.js" do
-    # Sem phx-update="ignore", cada entrada ou saída desfaria o que o script mudou:
-    # as metas criadas, o relógio, as janelas abertas. Saem desta lista com a C3 e a C4.
+    # Sem phx-update="ignore", cada atualização da LiveView desfaria o que o script
+    # mudou: o relógio, a atividade, as janelas abertas. O relógio sai desta lista com
+    # a C4 (#17).
     test "as partes que o sala.js e o comum.js mudam são ignoradas nas atualizações", ctx do
       view = abrir_aba(ctx.ana, ctx.sala)
 
-      for id <- ~w(sidebar modal-ajuda inicio-sessao painel-metas-lobby meu-status
-                   painel-relogio painel-metas-ao-vivo meu-papel metas-grupo
-                   lista-atividades modal-pular modal-encerrar modal-sair) do
+      for id <- ~w(sidebar modal-ajuda painel-relogio lista-atividades
+                   modal-pular modal-encerrar modal-sair) do
         assert has_element?(view, ~s(##{id}[phx-update="ignore"])), "##{id} sem phx-update"
       end
     end
 
-    # Trocar as classes pelo sala.js seria desfeito na próxima atualização da lista
-    test "\"Começar a sessão\" troca as telas por comandos JS da LiveView", ctx do
+    # Metas, "Estou pronto" e o começo da sessão vêm do servidor agora: se fossem
+    # ignoradas, não mudariam quando alguém clica em outra aba
+    test "as partes que o servidor desenha não são ignoradas", ctx do
       view = abrir_aba(ctx.ana, ctx.sala)
 
-      assert has_element?(view, ~s(#botao-comecar[phx-click*="#tela-ao-vivo"]))
+      for id <- ~w(tela-lobby inicio-sessao painel-metas-lobby tela-ao-vivo
+                   painel-metas-ao-vivo metas-grupo) do
+        refute has_element?(view, ~s(##{id}[phx-update="ignore"])), "##{id} com phx-update"
+      end
     end
   end
 end
