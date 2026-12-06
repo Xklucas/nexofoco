@@ -25,7 +25,8 @@ defmodule NexoFocoWeb.Router do
 
     # Frente A · Contas e acesso
     get "/", AcessoController, :new
-    # A1 (#4): post "/cadastro" e post "/acesso"
+    post "/cadastro", AcessoController, :cadastrar
+    post "/acesso", AcessoController, :entrar
     # A2 (#5): delete "/acesso"
   end
 
