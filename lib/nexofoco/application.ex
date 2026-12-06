@@ -12,8 +12,11 @@ defmodule NexoFoco.Application do
       NexoFoco.Repo,
       {DNSCluster, query: Application.get_env(:nexofoco, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: NexoFoco.PubSub},
-      # Start a worker by calling: NexoFoco.Worker.start_link(arg)
-      # {NexoFoco.Worker, arg},
+      # Salas ao vivo (NexoFoco.SalaAoVivo): o Registry acha o processo de cada sala
+      # pelo código, e o DynamicSupervisor inicia um processo por sala aberta.
+      # O Registry vem antes, porque as salas se registram nele ao iniciar.
+      {Registry, keys: :unique, name: NexoFoco.SalaAoVivo.Registry},
+      {DynamicSupervisor, name: NexoFoco.SalaAoVivo.Supervisor, strategy: :one_for_one},
       # Start to serve requests, typically the last entry
       NexoFocoWeb.Endpoint
     ]

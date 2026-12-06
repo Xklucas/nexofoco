@@ -114,7 +114,7 @@ Em desenvolvimento, `http://localhost:4000/dev/dashboard` abre o LiveDashboard, 
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `lib/nexofoco/` | O sistema: os contextos `Contas`, `Salas` e `Sessoes`, os schemas e o `Repo`. |
+| `lib/nexofoco/` | O sistema: os contextos `Contas`, `Salas` e `Sessoes`, os schemas, o `Repo` e o processo das salas ao vivo (`SalaAoVivo`). |
 | `lib/nexofoco_web/` | A interface web: router, controllers, templates e layouts. |
 | `priv/repo/` | As migrations (`migrations/`) e os dados de exemplo (`seeds.exs`). |
 | `priv/static/` | CSS (`css/`), JavaScript (`js/`) e imagens (`images/`) servidos como arquivos. |
@@ -182,6 +182,29 @@ Nas páginas internas, `@usuario_atual` é um `%NexoFoco.Contas.Usuario{}` carre
 
 Para testar a sala com duas pessoas, entre com contas distintas em navegadores separados ou use uma janela anônima para a segunda conta. O botão **Sair da conta** encerra a sessão atual.
 
+### Sala ao vivo
+
+Cada sala aberta tem um processo próprio, `NexoFoco.SalaAoVivo` (um `GenServer`), que é a fonte de verdade do relógio. Ele guarda a fase, o ciclo, os horários de início e fim da fase, quem está pronto e as metas. Os processos são iniciados pelo `DynamicSupervisor` `NexoFoco.SalaAoVivo.Supervisor` e achados pelo código no `Registry` `NexoFoco.SalaAoVivo.Registry`, os dois na árvore da aplicação (`application.ex`). Se uma sala cai, as outras continuam. Ela não é reiniciada: o próximo `abrir/1` começa uma sala nova, no lobby.
+
+```elixir
+NexoFoco.SalaAoVivo.abrir(sala)        # {:ok, pid}: inicia o processo ou devolve o que já existe
+NexoFoco.SalaAoVivo.estado(codigo)     # %SalaAoVivo{} | nil (sala fechada)
+NexoFoco.SalaAoVivo.inscrever(codigo)  # passa a receber os avisos da sala
+
+# Comandos: :ok | {:error, :ja_comecou | :nao_esta_em_andamento | :sala_fechada}
+NexoFoco.SalaAoVivo.comecar(codigo)
+NexoFoco.SalaAoVivo.pausar(codigo)     # pausar já pausada (ou retomar sem pausa) não muda nada
+NexoFoco.SalaAoVivo.retomar(codigo)
+NexoFoco.SalaAoVivo.pular(codigo)
+NexoFoco.SalaAoVivo.encerrar(codigo)
+```
+
+As fases são `:lobby → :foco → :intervalo → :foco → ... → :concluida`. O foco do último ciclo não tem intervalo depois, e `encerrar/1` leva a `:encerrada`. A pausa não é uma fase: o relógio para, e `pausada_em` diz desde quando. A fase troca sozinha no horário de `fase_fim`, com `Process.send_after/3`, e a seguinte começa no horário marcado, para os atrasos não se somarem.
+
+Cada mudança chega a quem chamou `inscrever/1` como `{:sala_ao_vivo, evento, estado}`, com `evento` entre `:comecou`, `:pausou`, `:retomou`, `:pulou`, `:fase_mudou` e `:encerrou`. Para saber se a sessão terminou, olhe `estado.fase`.
+
+As regras dos ciclos são as do `sala.js`: um foco pulado não conta como ciclo concluído, e pular o foco do último ciclo conclui a sessão. Os números do resumo (`iniciada_em`, `encerrada_em`, `ciclos_concluidos`, `fases_puladas` e `foco_segundos`) ficam no estado, para a C5 (#18) gravar com `Sessoes.registrar_sessao/2`.
+
 ### Layouts
 
 - `components/layouts/root.html.heex` tem o `<head>` comum a todas as páginas. O título da aba vem do `page_title` que o controller passa no `render`.
@@ -216,6 +239,7 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | `contas_test.exs` | Cadastro, autenticação, consulta de usuários e validações do perfil. |
 | `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém. |
 | `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
+| `sala_ao_vivo_test.exs` | O processo da sala: um por código, as trocas de fase pelo horário, pausar, retomar, pular e encerrar, e que derrubar uma sala não afeta as outras. Não usa o banco, e um minuto da sala dura 60 ms. |
 | `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
 | `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
 | `dashboard_controller_test.exs` | O menu marca "Visão geral", o `comum.js` carrega antes do script da página, e as três sessões mais recentes levam ao resumo. |
@@ -248,4 +272,4 @@ O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrad
 
 - A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, e criar sala grava no banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
-- A sala e o cronômetro rodam só no navegador, pelo `sala.js`. A sincronização entre participantes depende do back-end em tempo real.
+- A sala e o cronômetro ainda rodam só no navegador, pelo `sala.js`. O processo que vai sincronizar os participantes já existe (`NexoFoco.SalaAoVivo`), mas a página só passa a usá-lo com a C2 (#15) e a C4 (#17).
