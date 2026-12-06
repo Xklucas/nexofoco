@@ -47,12 +47,33 @@ defmodule NexoFoco.SalasTest do
                  ciclos: 9
                })
 
-      erros = errors_on(changeset)
-      assert "can't be blank" in erros.nome
-      assert "is invalid" in erros.tema
-      assert erros.foco_min != []
-      assert erros.intervalo_min != []
-      assert erros.ciclos != []
+      assert errors_on(changeset) == %{
+               nome: ["Dê um nome para a sala."],
+               tema: ["Escolha um dos temas da lista."],
+               foco_min: ["O foco deve ter de 1 a 120 minutos."],
+               intervalo_min: ["O intervalo deve ter de 1 a 30 minutos."],
+               ciclos: ["A sala tem de 1 a 8 ciclos."]
+             }
+    end
+
+    test "nome longo demais ou tempos em branco também voltam com erro" do
+      anfitriao = usuario_fixture()
+
+      assert {:error, changeset} =
+               Salas.criar_sala(
+                 anfitriao,
+                 atributos_de_sala(
+                   nome: String.duplicate("a", 71),
+                   foco_min: "",
+                   intervalo_min: ""
+                 )
+               )
+
+      assert errors_on(changeset) == %{
+               nome: ["Use no máximo 70 caracteres."],
+               foco_min: ["Informe o tempo de foco."],
+               intervalo_min: ["Informe o tempo de intervalo."]
+             }
     end
   end
 

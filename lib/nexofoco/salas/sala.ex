@@ -35,7 +35,8 @@ defmodule NexoFoco.Salas.Sala do
   def temas, do: @temas
 
   @doc """
-  Valida os dados do formulário "Criar sala", com os mesmos limites do `criar.js`.
+  Valida os dados do formulário "Criar sala" com os limites que o `criar.js` usava,
+  e com mensagens em português, que voltam no formulário ao lado de cada campo.
 
   `codigo` e `anfitriao_id` ficam fora do `cast`: quem define os dois é o contexto
   `NexoFoco.Salas`, nunca o que vem do navegador.
@@ -43,12 +44,28 @@ defmodule NexoFoco.Salas.Sala do
   def changeset(sala, attrs) do
     sala
     |> cast(attrs, [:nome, :tema, :foco_min, :intervalo_min, :ciclos])
-    |> validate_required([:nome, :tema, :foco_min, :intervalo_min, :ciclos])
-    |> validate_length(:nome, max: 70)
-    |> validate_inclusion(:tema, @temas)
-    |> validate_number(:foco_min, greater_than_or_equal_to: 1, less_than_or_equal_to: 120)
-    |> validate_number(:intervalo_min, greater_than_or_equal_to: 1, less_than_or_equal_to: 30)
-    |> validate_number(:ciclos, greater_than_or_equal_to: 1, less_than_or_equal_to: 8)
+    |> validate_required(:nome, message: "Dê um nome para a sala.")
+    |> validate_required(:tema, message: "Escolha um tema.")
+    |> validate_required(:foco_min, message: "Informe o tempo de foco.")
+    |> validate_required(:intervalo_min, message: "Informe o tempo de intervalo.")
+    |> validate_required(:ciclos, message: "Informe o número de ciclos.")
+    |> validate_length(:nome, max: 70, message: "Use no máximo 70 caracteres.")
+    |> validate_inclusion(:tema, @temas, message: "Escolha um dos temas da lista.")
+    |> validate_number(:foco_min,
+      greater_than_or_equal_to: 1,
+      less_than_or_equal_to: 120,
+      message: "O foco deve ter de 1 a 120 minutos."
+    )
+    |> validate_number(:intervalo_min,
+      greater_than_or_equal_to: 1,
+      less_than_or_equal_to: 30,
+      message: "O intervalo deve ter de 1 a 30 minutos."
+    )
+    |> validate_number(:ciclos,
+      greater_than_or_equal_to: 1,
+      less_than_or_equal_to: 8,
+      message: "A sala tem de 1 a 8 ciclos."
+    )
     |> unique_constraint(:codigo)
   end
 end
