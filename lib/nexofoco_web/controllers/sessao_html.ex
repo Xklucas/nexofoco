@@ -100,15 +100,5 @@ defmodule NexoFocoWeb.SessaoHTML do
   end
 
   @doc "Iniciais para o avatar: `\"Lucas Góes\"` → `\"LG\"`, `\"Ana\"` → `\"A\"`."
-  def iniciais(nome) do
-    nome
-    |> String.split()
-    |> primeira_e_ultima()
-    |> String.upcase()
-  end
-
-  defp primeira_e_ultima([unica]), do: String.first(unica)
-
-  defp primeira_e_ultima([primeira | resto]),
-    do: String.first(primeira) <> String.first(List.last(resto))
+  defdelegate iniciais(nome), to: NexoFocoWeb.CoreComponents, as: :iniciais_do_nome
 end

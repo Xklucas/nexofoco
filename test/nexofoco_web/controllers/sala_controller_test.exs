@@ -111,6 +111,15 @@ defmodule NexoFocoWeb.SalaControllerTest do
 
       assert redirected_to(conn) == ~p"/entrar"
       assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Sala não encontrada"
+
+      aviso =
+        conn
+        |> get(~p"/entrar")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("#flash-group #flash-error.notice.warning[role=alert] p")
+
+      assert LazyHTML.text(aviso) =~ "Sala não encontrada"
     end
   end
 
