@@ -225,6 +225,21 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 
 Quando criar uma tela nova, siga esta ordem: rota no `router.ex`, ação no controller do recurso, template em `<recurso>_html/` e um teste no arquivo de teste do controller.
 
+### Testes no navegador
+
+Com Node.js 20 ou mais recente e o PostgreSQL local rodando, execute `mix setup` se o projeto ainda não estiver configurado. Na raiz do repositório, inicie o servidor com `mix phx.server` e deixe-o aberto. Em outro terminal, rode:
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+O Playwright usa `http://127.0.0.1:4000`. Para outra porta, defina `E2E_BASE_URL` com a URL do servidor. Os testes criam contas e salas no banco usado pelo servidor, então rode em uma base de desenvolvimento ou de teste.
+
+O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrada por código (#10), da sala ao vivo (#15 a #17) e da gravação do resumo (#18). Enquanto essas entregas não estiverem integradas, `npx playwright test -g "cria uma conta"` roda apenas o teste de cadastro.
+
 ### O que ainda é simulado
 
 - A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco. Os dados de exemplo ainda aparecem nos participantes da sala, nas listas de salas, nos cartões do dashboard e nas estatísticas.
