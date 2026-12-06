@@ -17,6 +17,8 @@ defmodule NexoFoco.Application do
       # O Registry vem antes, porque as salas se registram nele ao iniciar.
       {Registry, keys: :unique, name: NexoFoco.SalaAoVivo.Registry},
       {DynamicSupervisor, name: NexoFoco.SalaAoVivo.Supervisor, strategy: :one_for_one},
+      # Quem está em cada sala (NexoFocoWeb.Presence). Usa o PubSub, que vem antes.
+      NexoFocoWeb.Presence,
       # Start to serve requests, typically the last entry
       NexoFocoWeb.Endpoint
     ]

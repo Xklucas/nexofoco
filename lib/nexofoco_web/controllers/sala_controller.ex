@@ -5,11 +5,9 @@ defmodule NexoFocoWeb.SalaController do
     * `index`  - Minhas salas
     * `new`    - Criar sala (`/salas/nova`)
     * `create` - Grava a sala nova (`POST /salas`) e abre a sala pelo código
-    * `show`   - A sala (`/salas/:codigo`): lobby e sessão ao vivo
 
-  Entrar numa sala pelo código fica no `NexoFocoWeb.EntradaController`.
-
-  A sala (`show`) vira a LiveView `SalaLive` na C2 (#15).
+  Entrar numa sala pelo código fica no `NexoFocoWeb.EntradaController`, e a sala
+  em si (`/salas/:codigo`) é a LiveView `NexoFocoWeb.SalaLive`.
   """
   use NexoFocoWeb, :controller
 
@@ -37,18 +35,6 @@ defmodule NexoFocoWeb.SalaController do
 
       {:error, %Ecto.Changeset{} = changeset} ->
         render(conn, :new, page_title: "Criar sala", changeset: changeset)
-    end
-  end
-
-  def show(conn, %{"codigo" => codigo}) do
-    case Salas.buscar_por_codigo(codigo) do
-      nil ->
-        conn
-        |> put_flash(:error, "Sala não encontrada. Confira o código e tente novamente.")
-        |> redirect(to: ~p"/entrar")
-
-      sala ->
-        render(conn, :show, page_title: sala.nome, sala: sala)
     end
   end
 end

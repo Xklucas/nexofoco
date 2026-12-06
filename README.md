@@ -115,13 +115,13 @@ Em desenvolvimento, `http://localhost:4000/dev/dashboard` abre o LiveDashboard, 
 | Pasta | Conteúdo |
 | --- | --- |
 | `lib/nexofoco/` | O sistema: os contextos `Contas`, `Salas` e `Sessoes`, os schemas, o `Repo` e o processo das salas ao vivo (`SalaAoVivo`). |
-| `lib/nexofoco_web/` | A interface web: router, controllers, templates e layouts. |
+| `lib/nexofoco_web/` | A interface web: router, controllers, templates, layouts, a LiveView da sala (`live/`) e a presença (`presence.ex`). |
 | `priv/repo/` | As migrations (`migrations/`) e os dados de exemplo (`seeds.exs`). |
 | `priv/static/` | CSS (`css/`), JavaScript (`js/`) e imagens (`images/`) servidos como arquivos. |
 | `test/` | Testes ExUnit. |
 | `frontend/` | A versão estática original, só como referência. O site **não** usa esses arquivos. |
 
-As páginas são separadas **por recurso**: um controller por recurso, uma ação por tela e um template por ação, em `lib/nexofoco_web/controllers/<recurso>_html/<ação>.html.heex`.
+As páginas são separadas **por recurso**: um controller por recurso, uma ação por tela e um template por ação, em `lib/nexofoco_web/controllers/<recurso>_html/<ação>.html.heex`. A sala é a exceção: é uma LiveView, `NexoFocoWeb.SalaLive`, em `lib/nexofoco_web/live/sala_live.ex`, com o template ao lado (`sala_live.html.heex`).
 
 | Rota | Controller e ação | Template | Script da página |
 | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 | `POST /salas` | `SalaController.create` | `sala_html/new` (se houver erro) | `criar.js` |
 | `/entrar` | `EntradaController.new` | `entrada_html/new` | — |
 | `POST /entrar` | `EntradaController.create` | `entrada_html/new` (se a sala não existir) | — |
-| `/salas/:codigo` | `SalaController.show` | `sala_html/show` | `sala.js` |
+| `/salas/:codigo` | `SalaLive` (LiveView) | `live/sala_live.html.heex` | `sala.js` |
 | `/historico` | `SessaoController.index` | `sessao_html/index` | `historico.js` |
 | `/historico/:id` | `SessaoController.show` | `sessao_html/show` | — |
 | `/resumo` | `SessaoController.ponte` | — | — |
@@ -205,6 +205,20 @@ Cada mudança chega a quem chamou `inscrever/1` como `{:sala_ao_vivo, evento, es
 
 As regras dos ciclos são as do `sala.js`: um foco pulado não conta como ciclo concluído, e pular o foco do último ciclo conclui a sessão. Os números do resumo (`iniciada_em`, `encerrada_em`, `ciclos_concluidos`, `fases_puladas` e `foco_segundos`) ficam no estado, para a C5 (#18) gravar com `Sessoes.registrar_sessao/2`.
 
+#### Presença
+
+Quem está em cada sala vem do `NexoFocoWeb.Presence` (`Phoenix.Presence`, na árvore da aplicação). Cada aba conectada em `/salas/:codigo` chama `Presence.entrar/2` e fica presente enquanto o processo da LiveView existir: fechar a aba, ir para outra página ou perder a conexão tira a pessoa da sala sozinho. A chave é o id do usuário, então a mesma pessoa em duas abas aparece uma vez só.
+
+```elixir
+NexoFocoWeb.Presence.inscrever(codigo)         # passa a receber as entradas e saídas
+NexoFocoWeb.Presence.entrar(codigo, usuario)   # marca quem chamou como presente
+NexoFocoWeb.Presence.presentes(codigo)         # %{id => %{id, nome, cor}}
+```
+
+Cada entrada ou saída chega como `%Phoenix.Socket.Broadcast{event: "presence_diff"}`, no tópico `"presenca:CODIGO"`. A `SalaLive` lê a lista de novo a cada aviso e redesenha os participantes do lobby e da sessão ao vivo, com o anfitrião primeiro.
+
+Metas, "Estou pronto" e o cronômetro ainda rodam no navegador, pelo `sala.js`. Para as atualizações da LiveView não desfazerem o que o script muda, essas partes do HTML têm `phx-update="ignore"` (e um `id`), e "Começar a sessão" troca as telas com comandos `JS` da LiveView, que continuam valendo depois de cada atualização. Ao mexer em outra parte da página pelo `sala.js`, faça o mesmo. O `sala.js` roda uma vez, na primeira carga da página; todos os links para a sala carregam a página inteira.
+
 ### Layouts
 
 - `components/layouts/root.html.heex` tem o `<head>` comum a todas as páginas. O título da aba vem do `page_title` que o controller passa no `render`.
@@ -230,7 +244,7 @@ mix test test/nexofoco_web/controllers/sala_controller_test.exs:30 # o teste da 
 mix precommit    # antes de cada commit: compila tratando aviso como erro, formata e testa
 ```
 
-Há um arquivo de teste por contexto em `test/nexofoco/` e um por controller em `test/nexofoco_web/controllers/`, com um `describe` por função ou por rota. Os testes das páginas procuram elementos-chave, como o `id` de um formulário ou o item ativo do menu, e não textos longos que mudam com facilidade.
+Há um arquivo de teste por contexto em `test/nexofoco/`, um por controller em `test/nexofoco_web/controllers/` e um por LiveView em `test/nexofoco_web/live/`, com um `describe` por função ou por rota. Os testes das páginas procuram elementos-chave, como o `id` de um formulário ou o item ativo do menu, e não textos longos que mudam com facilidade.
 
 Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuario_fixture/1`, `sala_fixture/1` (aceita `anfitriao:` e um `codigo:` fixo) e `sessao_fixture/2`. Cada teste roda numa transação que é desfeita no fim, então um teste não vê os dados de outro.
 
@@ -243,8 +257,9 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
 | `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
 | `dashboard_controller_test.exs` | O menu marca "Visão geral", o formulário "Entrar com código" envia `POST /entrar`, e as três sessões mais recentes levam ao resumo. |
-| `sala_controller_test.exs` | As telas de salas e o `comum.js` antes do script da página; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros); a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); e código inexistente. |
+| `sala_controller_test.exs` | As telas de salas e o `comum.js` antes do script da página; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros). |
 | `entrada_controller_test.exs` | Entrar por código: o formulário envia `POST /entrar`, o código certo abre a sala (aceita minúsculas e espaços) e o errado volta com o aviso. |
+| `sala_live_test.exs` | A sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente e acesso sem login; a presença: quem entra e quem sai aparece para quem está na sala, e a mesma pessoa em duas abas conta uma vez; e as partes que o `sala.js` muda com `phx-update="ignore"`. |
 | `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset. |
 | `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
 | `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
@@ -271,6 +286,6 @@ O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrad
 
 ### O que ainda é simulado
 
-- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
+- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. O resto ainda está escrito nos templates: as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
-- A sala e o cronômetro ainda rodam só no navegador, pelo `sala.js`. O processo que vai sincronizar os participantes já existe (`NexoFoco.SalaAoVivo`), mas a página só passa a usá-lo com a C2 (#15) e a C4 (#17).
+- Na sala, a lista de participantes já é real: mostra quem está com a página aberta, e muda quando alguém entra ou sai. As metas, o "Estou pronto" (com a contagem fixa "2 de 3 pessoas prontas" e as metas do grupo) e o cronômetro ainda rodam só no navegador de cada pessoa, pelo `sala.js`. O processo que vai sincronizar tudo isso já existe (`NexoFoco.SalaAoVivo`), e a página passa a usá-lo com a C3 (#16) e a C4 (#17).

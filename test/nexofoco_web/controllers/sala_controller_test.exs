@@ -85,40 +85,6 @@ defmodule NexoFocoWeb.SalaControllerTest do
     end
   end
 
-  describe "GET /salas/:codigo" do
-    setup do
-      %{sala: sala_fixture(nome: "Estruturas de Dados", codigo: "ED5B9T", foco_min: 50)}
-    end
-
-    test "mostra a sala do banco com o lobby e as janelas de confirmação", %{conn: conn} do
-      html = conn |> get(~p"/salas/ED5B9T") |> html_response(200)
-
-      assert html =~ "NexoFoco · Estruturas de Dados"
-      assert html =~ ~s(id="dados-sala")
-      assert html =~ ~s(data-codigo="ED5B9T")
-      assert html =~ ~s(data-foco="50")
-      assert html =~ ~s(id="tela-lobby")
-      assert html =~ ~s(id="modal-encerrar")
-    end
-
-    test "aceita o código em minúsculas", %{conn: conn} do
-      assert conn |> get(~p"/salas/ed5b9t") |> html_response(200) =~ ~s(data-codigo="ED5B9T")
-    end
-
-    test "código inexistente volta para Entrar com um aviso", %{conn: conn} do
-      conn = get(conn, ~p"/salas/ZZZZZZ")
-
-      assert redirected_to(conn) == ~p"/entrar"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Sala não encontrada"
-
-      aviso =
-        conn
-        |> get(~p"/entrar")
-        |> html_response(200)
-        |> LazyHTML.from_document()
-        |> LazyHTML.query("#flash-group #flash-error.notice.warning[role=alert] p")
-
-      assert LazyHTML.text(aviso) =~ "Sala não encontrada"
-    end
-  end
+  # Entrar por código: test/nexofoco_web/controllers/entrada_controller_test.exs
+  # A sala em si (/salas/:codigo) é a LiveView SalaLive: test/nexofoco_web/live/sala_live_test.exs
 end
