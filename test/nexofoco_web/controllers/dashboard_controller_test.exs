@@ -20,10 +20,13 @@ defmodule NexoFocoWeb.DashboardControllerTest do
       assert html =~ ~s(class="nav-item active" href="/dashboard")
     end
 
-    test "carrega o comum.js antes do script da página", %{conn: conn} do
+    test "o formulário Entrar com código envia POST /entrar", %{conn: conn} do
       html = conn |> get(~p"/dashboard") |> html_response(200)
 
-      assert html =~ ~r{src="/js/comum.js".*src="/js/entrar.js"}s
+      assert html =~ ~r{<form[^>]*action="/entrar"[^>]*method="post"}
+      assert html =~ ~s(id="form-codigo")
+      assert html =~ ~s(name="_csrf_token")
+      assert html =~ ~s(name="entrada[codigo]")
     end
 
     test "a barra lateral e o topo mostram os dados do usuário de cada sessão", ctx do

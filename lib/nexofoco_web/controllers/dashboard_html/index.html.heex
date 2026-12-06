@@ -1,4 +1,4 @@
-<Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:dashboard} script="entrar.js">
+<Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:dashboard}>
   <div class="page-heading">
     <div>
       <h1>Olá, Lucas<span class="greeting-dot">.</span></h1>
@@ -30,24 +30,30 @@
       /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg></span>
       <h2>Entrar com código</h2>
       <p>Use o código de 6 caracteres do anfitrião.</p>
-      <%!-- Validado por entrar.js. Se o código existir, o navegador abre /sala?codigo=... --%>
-      <form id="form-codigo" action={~p"/sala"} method="get" novalidate>
+      <%!-- O mesmo formulário de /entrar (EntradaController): envia POST /entrar com o
+           campo entrada[codigo]. Se o código não existir, /entrar abre com o aviso. --%>
+      <.form
+        :let={f}
+        for={to_form(%{}, as: :entrada)}
+        action={~p"/entrar"}
+        id="form-codigo"
+        novalidate
+      >
         <label class="sr-only" for="codigo">Código da sala</label>
         <input
           id="codigo"
-          name="codigo"
+          name={f[:codigo].name}
           class="code-input"
           placeholder="Ex.: NX4K7Q"
           maxlength="6"
           autocomplete="off"
         />
-        <span class="field-error" id="erro-codigo"></span>
         <button class="btn btn-outline full" type="submit">Entrar na sala<svg
           class="icon"
           viewBox="0 0 24 24"
           aria-hidden="true"
         ><path d="M5 12h14m-5-5 5 5-5 5" /></svg></button>
-      </form>
+      </.form>
     </section>
   </div>
 

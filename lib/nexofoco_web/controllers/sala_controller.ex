@@ -5,10 +5,9 @@ defmodule NexoFocoWeb.SalaController do
     * `index`  - Minhas salas
     * `new`    - Criar sala (`/salas/nova`)
     * `create` - Grava a sala nova (`POST /salas`) e abre a sala pelo código
-    * `entrar` - Entrar em uma sala pelo código
-    * `ponte`  - Leva o formulário antigo de entrar (`GET /sala`) para a sala
 
-  A sala em si (`/salas/:codigo`) é a LiveView `NexoFocoWeb.SalaLive`.
+  Entrar numa sala pelo código fica no `NexoFocoWeb.EntradaController`, e a sala
+  em si (`/salas/:codigo`) é a LiveView `NexoFocoWeb.SalaLive`.
   """
   use NexoFocoWeb, :controller
 
@@ -37,19 +36,5 @@ defmodule NexoFocoWeb.SalaController do
       {:error, %Ecto.Changeset{} = changeset} ->
         render(conn, :new, page_title: "Criar sala", changeset: changeset)
     end
-  end
-
-  def entrar(conn, _params) do
-    render(conn, :entrar, page_title: "Entrar em uma sala")
-  end
-
-  # Ponte temporária: o formulário "Entrar com código" ainda envia GET /sala?codigo=NX4K7Q.
-  # Sai quando a B2 (#10) trocar esse formulário por POST /entrar.
-  def ponte(conn, %{"codigo" => codigo}) do
-    redirect(conn, to: ~p"/salas/#{codigo}")
-  end
-
-  def ponte(conn, _params) do
-    redirect(conn, to: ~p"/entrar")
   end
 end

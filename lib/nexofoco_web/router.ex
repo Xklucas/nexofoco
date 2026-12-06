@@ -48,12 +48,11 @@ defmodule NexoFocoWeb.Router do
     get "/salas", SalaController, :index
     get "/salas/nova", SalaController, :new
     post "/salas", SalaController, :create
-    get "/entrar", SalaController, :entrar
+    get "/entrar", EntradaController, :new
+    post "/entrar", EntradaController, :create
     get "/historico", SessaoController, :index
     get "/historico/:id", SessaoController, :show
     get "/estatisticas", EstatisticaController, :index
-    # Ponte para o formulário de entrar, que ainda envia GET /sala; sai com a B2 (#10)
-    get "/sala", SalaController, :ponte
 
     # Ponte para o formulário de encerrar da sala, que ainda envia GET /resumo; sai com a C5 (#18)
     get "/resumo", SessaoController, :ponte
