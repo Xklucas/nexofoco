@@ -222,7 +222,7 @@ defmodule NexoFoco.SalaAoVivo do
   @doc """
   Para o relógio. Pausar uma sala já pausada não muda nada e também devolve `:ok`.
 
-  Os comandos `pausar/1`, `retomar/1`, `pular/1` e `encerrar/1` só valem com a
+  Os comandos `pausar/1`, `retomar/1`, `pular/2` e `encerrar/1` só valem com a
   sessão em andamento. Fora dela, devolvem `{:error, :nao_esta_em_andamento}`, e,
   com a sala fechada, `{:error, :sala_fechada}`.
   """
@@ -238,8 +238,14 @@ defmodule NexoFoco.SalaAoVivo do
   ciclo concluído, e pular o foco do último ciclo conclui a sessão.
 
   Com o relógio pausado, a próxima fase começa pausada, com o tempo cheio.
+
+  Opções:
+    * `:de` - a fase que a pessoa quer pular, como `{fase, ciclo}`. Se a sala já
+      estiver em outra fase, não pula e devolve `{:error, :outra_fase}`. Assim,
+      duas pessoas que clicam em "Pular fase" ao mesmo tempo pulam uma fase só,
+      e um clique que chega depois de o tempo acabar não pula a fase seguinte.
   """
-  def pular(codigo), do: chamar(codigo, :pular)
+  def pular(codigo, opcoes \\ []), do: chamar(codigo, {:pular, Keyword.get(opcoes, :de)})
 
   @doc """
   Encerra a sessão antes do fim: a fase vira `:encerrada` e o relógio para.
@@ -459,12 +465,16 @@ defmodule NexoFoco.SalaAoVivo do
     |> responder(:retomou)
   end
 
-  def handle_call(:pular, _from, estado) do
-    agora = DateTime.utc_now()
+  def handle_call({:pular, de}, _from, estado) do
+    if de in [nil, {estado.fase, estado.ciclo}] do
+      agora = DateTime.utc_now()
 
-    %{estado | fases_puladas: estado.fases_puladas + 1}
-    |> avancar(agora, agora)
-    |> responder(:pulou)
+      %{estado | fases_puladas: estado.fases_puladas + 1}
+      |> avancar(agora, agora)
+      |> responder(:pulou)
+    else
+      {:reply, {:error, :outra_fase}, estado}
+    end
   end
 
   def handle_call(:encerrar, _from, estado) do

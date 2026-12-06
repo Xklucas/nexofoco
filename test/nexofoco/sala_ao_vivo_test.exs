@@ -396,7 +396,7 @@ defmodule NexoFoco.SalaAoVivoTest do
     end
   end
 
-  describe "pular/1" do
+  describe "pular/2" do
     test "pular o foco vai para o intervalo, conta a fase pulada e não conta o ciclo" do
       codigo = iniciar_sala(foco_min: 5, intervalo_min: 5)
       :ok = comecar(codigo)
@@ -427,6 +427,22 @@ defmodule NexoFoco.SalaAoVivoTest do
 
       assert %{fase: :concluida, ciclos_concluidos: 0, fases_puladas: 1} = estado
       assert %DateTime{} = estado.encerrada_em
+    end
+
+    test "com de:, só pula se a sala ainda estiver nessa fase" do
+      codigo = iniciar_sala(foco_min: 5, intervalo_min: 5)
+      :ok = comecar(codigo)
+
+      # Duas pessoas pedem para pular o foco do ciclo 1 ao mesmo tempo
+      assert SalaAoVivo.pular(codigo, de: {:foco, 1}) == :ok
+      assert SalaAoVivo.pular(codigo, de: {:foco, 1}) == {:error, :outra_fase}
+
+      assert_receive {:sala_ao_vivo, :pulou, %{fase: :intervalo}}
+      refute_receive {:sala_ao_vivo, :pulou, _}
+      assert %{fase: :intervalo, fases_puladas: 1} = SalaAoVivo.estado(codigo)
+
+      assert SalaAoVivo.pular(codigo, de: {:intervalo, 1}) == :ok
+      assert_receive {:sala_ao_vivo, :pulou, %{fase: :foco, ciclo: 2}}
     end
 
     test "com o relógio pausado, a próxima fase começa pausada e com o tempo cheio" do

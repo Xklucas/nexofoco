@@ -1,24 +1,15 @@
 <Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:salas} script="sala.js">
   <a href={~p"/salas"} class="back-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg>Minhas salas</a>
 
-  <%!-- A sala vem do banco (SalaLive.mount). Os atributos data-* passam os mesmos
-       dados para o sala.js, que monta o cronômetro com eles.
+  <%!-- A sala vem do banco (SalaLive.mount).
 
-       Esta página é uma LiveView: participantes, metas, "Estou pronto" e a troca do
-       lobby pela sessão ao vivo são desenhados pelo servidor, com o estado do processo
-       da sala (@estado). As partes que o sala.js ainda muda (o relógio, a atividade e
-       as janelas) têm phx-update="ignore", para as atualizações do servidor não
-       desfazerem o que o script fez. O relógio sai dessa lista com a C4 (#17). --%>
-  <div
-    class="page-heading"
-    id="dados-sala"
-    data-codigo={@sala.codigo}
-    data-nome={@sala.nome}
-    data-tema={@sala.tema}
-    data-foco={@sala.foco_min}
-    data-intervalo={@sala.intervalo_min}
-    data-ciclos={@sala.ciclos}
-  >
+       Esta página é uma LiveView: participantes, metas, "Estou pronto", a troca do
+       lobby pela sessão ao vivo e o relógio são desenhados pelo servidor, com o estado
+       do processo da sala (@estado). Só a contagem do relógio anda no navegador, pelo
+       hook .Contagem. As partes que um script muda (a contagem, a atividade e as
+       janelas) têm phx-update="ignore", para as atualizações do servidor não
+       desfazerem o que o script fez. --%>
+  <div class="page-heading" id="dados-sala">
     <div>
       <h1 id="nome-sala">{@sala.nome}</h1><p id="tema-sala">{@sala.tema}</p>
     </div>
@@ -160,49 +151,178 @@
 
   <%!-- ===================== SESSÃO AO VIVO: aparece quando o anfitrião começa ===================== --%>
   <div class={["live-layout", no_lobby?(@estado) && "escondido"]} id="tela-ao-vivo">
-    <%!-- O sala.js põe a classe on-break neste painel durante o intervalo --%>
-    <section class="timer-panel panel" id="painel-relogio" phx-update="ignore">
+    <%!-- O painel mostra a fase e o ciclo do processo da sala, e a cor muda no
+         intervalo (on-break). Pausar, retomar e pular são comandos para o processo,
+         que valem para todos. --%>
+    <section
+      class={["timer-panel panel", no_intervalo?(@estado) && "on-break"]}
+      id="painel-relogio"
+    >
       <div class="timer-top">
         <span class="phase-pill"><svg
-          class="icon"
+          class={["icon", no_intervalo?(@estado) && "escondido"]}
           id="icone-foco"
           viewBox="0 0 24 24"
           aria-hidden="true"
         ><path d="M20 3S3 3 3 14a7 7 0 0 0 12 4c5-5 5-15 5-15ZM4 21 15 10" /></svg><svg
-          class="icon escondido"
+          class={["icon", !no_intervalo?(@estado) && "escondido"]}
           id="icone-intervalo"
           viewBox="0 0 24 24"
           aria-hidden="true"
-        ><path d="M5 8h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Zm12 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2" /></svg><span id="texto-fase">Foco</span></span>
+        ><path d="M5 8h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Zm12 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2m4-2v2" /></svg><span id="texto-fase">{texto_da_fase(
+          @estado
+        )}</span></span>
         <span class="connection-label"><i class="dot green"></i>Conectado à sala</span>
       </div>
-      <div class="timer-ring">
-        <%!-- Anel do cronômetro: o JavaScript muda o stroke-dashoffset para mostrar o tempo que falta --%>
+      <%!-- A contagem: o hook .Contagem (abaixo) desenha o número e o anel com o tempo
+           que o servidor manda nos data-* (veja SalaLive.contagem/1). O número e o
+           anel começam com o tempo calculado aqui e depois só o hook os muda, por
+           isso têm phx-update="ignore". --%>
+      <div
+        class="timer-ring"
+        id="contagem"
+        phx-hook=".Contagem"
+        data-fim={@contagem.fim}
+        data-restante={@contagem.restante}
+        data-duracao={@contagem.duracao}
+        data-pausada={to_string(@contagem.pausada)}
+      >
         <svg viewBox="0 0 320 320" aria-hidden="true"><circle
           class="ring-track"
           cx="160"
           cy="160"
           r="143"
-        /><circle class="ring-progress" id="anel" cx="160" cy="160" r="143" /></svg>
+        /><circle
+          class="ring-progress"
+          id="anel"
+          cx="160"
+          cy="160"
+          r="143"
+          style={"stroke-dashoffset: #{deslocamento_do_anel(@contagem)}"}
+          phx-update="ignore"
+        /></svg>
         <div class="timer-center">
-          <span class="timer-phase" id="fase-relogio">FOCO</span>
-          <strong id="relogio">{String.pad_leading(to_string(@sala.foco_min), 2, "0")}:00</strong>
-          <span id="texto-ciclo">Ciclo 1 de {@sala.ciclos}</span>
+          <span class="timer-phase" id="fase-relogio">
+            {if no_intervalo?(@estado), do: "PAUSA", else: "FOCO"}
+          </span>
+          <strong id="relogio" phx-update="ignore">{formatar_relogio(@contagem.restante)}</strong>
+          <span id="texto-ciclo">Ciclo {@estado.ciclo} de {@sala.ciclos}</span>
         </div>
       </div>
-      <div class="cycle-dots" id="bolinhas-ciclos"></div>
-      <div class="timer-controls" id="controles">
-        <button class="btn btn-primary" id="botao-pausar"><svg
-          class="icon"
-          id="icone-pausar"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><path d="M8 5v14M16 5v14" /></svg><svg
-          class="icon escondido"
-          id="icone-retomar"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><path d="m8 4 12 8-12 8Z" /></svg><span id="texto-pausar">Pausar</span></button>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".Contagem">
+        // Desenha a contagem do relógio: o número (#relogio) e o anel (#anel).
+        //
+        // O tempo vem do servidor, nos data-* deste elemento: quanto falta para a fase
+        // acabar (data-restante, em milissegundos), quanto ela dura (data-duracao) e se
+        // o relógio está parado (data-pausada). O hook só conta para baixo a partir
+        // daí. Quem troca a fase é o processo da sala, e a troca chega com data-* novos.
+
+        // Comprimento da borda do anel (2 × 3,14 × raio 143), o mesmo do CSS
+        const CIRCUNFERENCIA = 898.5;
+
+        function doisDigitos(numero) {
+          return String(numero).padStart(2, "0");
+        }
+
+        export default {
+          mounted() {
+            this.relogio = this.el.querySelector("#relogio");
+            this.anel = this.el.querySelector("#anel");
+            this.sincronizar();
+            // Quatro vezes por segundo, para o número trocar perto da hora certa
+            this.cronometro = setInterval(() => this.desenhar(), 250);
+          },
+
+          // A LiveView chama updated() a cada atualização da página, mesmo quando o
+          // tempo não mudou (alguém marcou uma meta, por exemplo). O hook só
+          // sincroniza de novo quando a fase troca, pausa ou volta: aí data-fim ou
+          // data-pausada mudam.
+          updated() {
+            if (this.chave() !== this.chaveSincronizada) {
+              this.sincronizar();
+            }
+          },
+
+          destroyed() {
+            clearInterval(this.cronometro);
+          },
+
+          chave() {
+            return this.el.dataset.fim + "|" + this.el.dataset.pausada;
+          },
+
+          sincronizar() {
+            const dados = this.el.dataset;
+            this.chaveSincronizada = this.chave();
+            this.duracao = Number(dados.duracao);
+            this.pausada = dados.pausada === "true";
+            this.restanteAoSincronizar = Number(dados.restante);
+            // O fim da fase no relógio deste navegador: agora + quanto falta. Contar a
+            // partir do que falta, e não do horário do servidor, evita erro quando o
+            // relógio do computador está adiantado ou atrasado.
+            this.fim = performance.now() + this.restanteAoSincronizar;
+            this.desenhar();
+          },
+
+          restante() {
+            if (this.pausada) {
+              return this.restanteAoSincronizar;
+            }
+            return Math.max(this.fim - performance.now(), 0);
+          },
+
+          // Arredonda para cima, como o servidor: "00:01" até o último instante da fase
+          desenhar() {
+            const restante = this.restante();
+            const segundos = Math.ceil(restante / 1000);
+            this.relogio.textContent = doisDigitos(Math.floor(segundos / 60)) + ":" + doisDigitos(segundos % 60);
+            this.anel.style.strokeDashoffset = CIRCUNFERENCIA * (1 - restante / this.duracao);
+          }
+        };
+      </script>
+      <%!-- Uma bolinha por ciclo --%>
+      <div class="cycle-dots" id="bolinhas-ciclos">
+        <span
+          :for={n <- 1..@sala.ciclos}
+          class={[
+            bolinha_concluida?(@estado, n) && "complete",
+            bolinha_atual?(@estado, n) && "current"
+          ]}
+        >
+          <%= if bolinha_concluida?(@estado, n) do %>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+          <% else %>
+            {n}
+          <% end %>
+        </span>
+      </div>
+      <%!-- Os botões só aparecem com a sessão em andamento. "Pular fase" abre a janela
+           de confirmação (sala.js), e o botão de lá manda o comando. --%>
+      <div
+        class={["timer-controls", !SalaAoVivo.em_andamento?(@estado) && "escondido"]}
+        id="controles"
+      >
+        <button
+          class="btn btn-primary"
+          id="botao-pausar"
+          phx-click={if SalaAoVivo.pausada?(@estado), do: "retomar", else: "pausar"}
+        >
+          <svg
+            :if={!SalaAoVivo.pausada?(@estado)}
+            class="icon"
+            id="icone-pausar"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          ><path d="M8 5v14M16 5v14" /></svg>
+          <svg
+            :if={SalaAoVivo.pausada?(@estado)}
+            class="icon"
+            id="icone-retomar"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          ><path d="m8 4 12 8-12 8Z" /></svg>
+          <span id="texto-pausar">{if SalaAoVivo.pausada?(@estado), do: "Retomar", else: "Pausar"}</span>
+        </button>
         <button class="btn btn-outline" id="botao-pular"><svg
           class="icon"
           viewBox="0 0 24 24"
@@ -312,15 +432,18 @@
         </div>
         <p>Um foco pulado não conta como ciclo completo.</p>
         <div class="modal-actions">
+          <%!-- fechar-modal fecha a janela (comum.js), e phx-click manda o comando --%>
           <button class="btn btn-outline fechar-modal">Voltar</button><button
-            class="btn btn-primary"
+            class="btn btn-primary fechar-modal"
             id="confirmar-pular"
+            phx-click="pular"
           >Avançar fase</button>
         </div>
       </div>
     </div>
 
-    <%!-- Ao confirmar, este formulário leva os resultados para /resumo (na URL, como um formulário GET) --%>
+    <%!-- Ao confirmar, este formulário vai para /resumo, uma ponte que por enquanto só
+         leva ao histórico. Gravar o resultado e levar todos ao resumo vem com a C5 (#18). --%>
     <div class="modal escondido" id="modal-encerrar" phx-update="ignore">
       <form class="modal-box" id="form-resumo" action={~p"/resumo"} method="get">
         <div class="modal-header">
@@ -331,15 +454,6 @@
           ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button>
         </div>
         <p id="texto-encerrar">O progresso será salvo no histórico de todos.</p>
-        <%!-- Campos invisíveis: sala.js coloca os valores antes do envio --%>
-        <input type="hidden" name="nome" id="resumo-nome" />
-        <input type="hidden" name="data" value="Hoje" />
-        <input type="hidden" name="motivo" id="resumo-motivo" value="encerrada" />
-        <input type="hidden" name="foco" id="resumo-foco" />
-        <input type="hidden" name="duracao" id="resumo-duracao" />
-        <input type="hidden" name="ciclos" id="resumo-ciclos" />
-        <input type="hidden" name="planejados" id="resumo-planejados" />
-        <input type="hidden" name="puladas" id="resumo-puladas" />
         <div class="modal-actions">
           <button type="button" class="btn btn-outline fechar-modal">Voltar</button><button
             type="submit"

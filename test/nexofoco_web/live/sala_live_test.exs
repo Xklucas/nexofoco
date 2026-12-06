@@ -60,7 +60,8 @@ defmodule NexoFocoWeb.SalaLiveTest do
       view = abrir_aba(ctx.ana, ctx.sala)
 
       assert page_title(view) =~ "Estruturas de Dados"
-      assert has_element?(view, ~s(#dados-sala[data-codigo="#{ctx.sala.codigo}"][data-foco="50"]))
+      assert has_element?(view, "#codigo-sala", ctx.sala.codigo)
+      assert has_element?(view, "#config-foco", "50 min")
       assert has_element?(view, "#tela-lobby")
       assert has_element?(view, "#modal-encerrar")
     end
@@ -71,7 +72,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
         |> init_test_session(usuario_autenticado_id: ctx.ana.id)
         |> live(~p"/salas/#{String.downcase(ctx.sala.codigo)}")
 
-      assert has_element?(view, ~s(#dados-sala[data-codigo="#{ctx.sala.codigo}"]))
+      assert has_element?(view, "#codigo-sala", ctx.sala.codigo)
     end
 
     test "código inexistente volta para Entrar com um aviso", ctx do
@@ -186,6 +187,38 @@ defmodule NexoFocoWeb.SalaLiveTest do
   # Uma pessoa clica em "Estou pronto" (ou em "Pronto", para desmarcar)
   defp clicar_pronto(view), do: view |> element("#botao-pronto") |> render_click()
 
+  # Ana (a anfitriã) e Bia abrem a sala, as duas ficam prontas, e a Ana começa
+  defp comecar_sessao(ctx, sala \\ nil) do
+    sala = sala || ctx.sala
+    view_ana = abrir_aba(ctx.ana, sala)
+    view_bia = abrir_aba(ctx.bia, sala)
+    clicar_pronto(view_ana)
+    clicar_pronto(view_bia)
+    view_ana |> element("#botao-comecar") |> render_click()
+    {view_ana, view_bia}
+  end
+
+  # O valor de um atributo do elemento, como a página o recebeu
+  defp atributo(view, seletor, nome) do
+    [valor] =
+      view
+      |> element(seletor)
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute(nome)
+
+    valor
+  end
+
+  # O horário de fim da fase no processo da sala, como vai no data-fim
+  defp fim_da_fase(sala) do
+    sala.codigo
+    |> SalaAoVivo.estado()
+    |> Map.fetch!(:fase_fim)
+    |> DateTime.to_unix(:millisecond)
+    |> to_string()
+  end
+
   defp adicionar_meta(view, titulo, form \\ "#form-meta-lobby") do
     view |> form(form, meta: %{titulo: titulo}) |> render_submit()
   end
@@ -252,8 +285,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
         assert has_element?(view, "#rodape-lobby.escondido")
         assert has_element?(view, "#tela-ao-vivo:not(.escondido)")
         assert has_element?(view, "#rodape-ao-vivo:not(.escondido)")
-        # O sala.js liga o cronômetro com este aviso
-        assert_push_event(view, "sessao_comecou", %{})
+        assert_push_event(view, "atividade", %{texto: "Sessão iniciada."})
       end
 
       assert %SalaAoVivo{fase: :foco} = SalaAoVivo.estado(ctx.sala.codigo)
@@ -290,7 +322,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
 
       assert has_element?(view_bia, "#tela-ao-vivo:not(.escondido)")
       assert has_element?(view_bia, "#tela-lobby.escondido")
-      assert_push_event(view_bia, "sessao_comecou", %{})
+      assert atributo(view_bia, "#contagem", "data-fim") == fim_da_fase(ctx.sala)
     end
   end
 
@@ -386,26 +418,169 @@ defmodule NexoFocoWeb.SalaLiveTest do
     end
   end
 
-  describe "convivência com o sala.js" do
-    # Sem phx-update="ignore", cada atualização da LiveView desfaria o que o script
-    # mudou: o relógio, a atividade, as janelas abertas. O relógio sai desta lista com
-    # a C4 (#17).
-    test "as partes que o sala.js e o comum.js mudam são ignoradas nas atualizações", ctx do
+  describe "relógio" do
+    test "duas abas recebem o mesmo fim de fase, lido do processo da sala", ctx do
+      {view_ana, view_bia} = comecar_sessao(ctx)
+      fim = fim_da_fase(ctx.sala)
+
+      for view <- [view_ana, view_bia] do
+        assert atributo(view, "#contagem", "data-fim") == fim
+        assert atributo(view, "#contagem", "data-pausada") == "false"
+        # 50 minutos de foco
+        assert atributo(view, "#contagem", "data-duracao") == "3000000"
+
+        assert String.to_integer(atributo(view, "#contagem", "data-restante")) in 2_990_000..3_000_000
+
+        assert has_element?(view, "#texto-fase", "Foco")
+        assert has_element?(view, "#texto-ciclo", "Ciclo 1 de 4")
+        assert has_element?(view, "#bolinhas-ciclos span:first-child.current")
+      end
+    end
+
+    test "recarregar a página no meio do foco não reinicia o relógio", ctx do
+      # Uma sala ligeira: um minuto dura 1 segundo, e o foco de 50 minutos, 50 segundos
+      start_supervised!({SalaAoVivo, sala: ctx.sala, ms_por_minuto: 1_000})
+      {view_ana, _view_bia} = comecar_sessao(ctx)
+      view_ana |> element("#botao-pausar") |> render_click()
+      fim = atributo(view_ana, "#contagem", "data-fim")
+      restante = ctx.sala.codigo |> SalaAoVivo.estado() |> SalaAoVivo.restante_ms()
+
+      # O F5: a aba fecha e abre de novo
+      fechar_aba(view_ana)
+
+      # A primeira carga já vem com o tempo do processo, e não com os 50:00 do começo
+      relogio =
+        build_conn()
+        |> init_test_session(usuario_autenticado_id: ctx.ana.id)
+        |> get(~p"/salas/#{ctx.sala.codigo}")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("#relogio")
+        |> LazyHTML.text()
+
+      assert relogio =~ ~r/^00:[45]\d$/
+
+      view_ana = abrir_aba(ctx.ana, ctx.sala)
+      assert atributo(view_ana, "#contagem", "data-fim") == fim
+      assert atributo(view_ana, "#contagem", "data-restante") == to_string(restante)
+      assert atributo(view_ana, "#contagem", "data-pausada") == "true"
+    end
+
+    test "pausar e retomar valem para todos", ctx do
+      {view_ana, view_bia} = comecar_sessao(ctx)
+      fim_antes = String.to_integer(atributo(view_ana, "#contagem", "data-fim"))
+
+      view_bia |> element("#botao-pausar") |> render_click()
+
+      for view <- [view_ana, view_bia] do
+        assert atributo(view, "#contagem", "data-pausada") == "true"
+        assert has_element?(view, "#texto-fase", "Pausado")
+        assert has_element?(view, ~s(#botao-pausar[phx-click="retomar"]), "Retomar")
+        assert_push_event(view, "atividade", %{texto: "Relógio pausado."})
+      end
+
+      view_ana |> element("#botao-pausar") |> render_click()
+
+      for view <- [view_ana, view_bia] do
+        assert atributo(view, "#contagem", "data-pausada") == "false"
+        assert has_element?(view, "#texto-fase", "Foco")
+        assert has_element?(view, ~s(#botao-pausar[phx-click="pausar"]), "Pausar")
+        assert_push_event(view, "atividade", %{texto: "Relógio retomado."})
+      end
+
+      # O fim da fase foi empurrado pelo tempo parado
+      assert String.to_integer(atributo(view_ana, "#contagem", "data-fim")) >= fim_antes
+    end
+
+    test "pular vale para todos", ctx do
+      {view_ana, view_bia} = comecar_sessao(ctx)
+
+      view_bia |> element("#confirmar-pular") |> render_click()
+
+      for view <- [view_ana, view_bia] do
+        assert has_element?(view, "#painel-relogio.on-break")
+        assert has_element?(view, "#texto-fase", "Intervalo")
+        assert has_element?(view, "#fase-relogio", "PAUSA")
+        # 5 minutos de intervalo
+        assert atributo(view, "#contagem", "data-duracao") == "300000"
+        assert_push_event(view, "atividade", %{texto: "Fase pulada."})
+        assert_push_event(view, "atividade", %{texto: "Intervalo iniciado."})
+      end
+
+      view_ana |> element("#confirmar-pular") |> render_click()
+
+      for view <- [view_ana, view_bia] do
+        assert has_element?(view, "#texto-ciclo", "Ciclo 2 de 4")
+        assert has_element?(view, "#bolinhas-ciclos span:nth-child(1).complete")
+        assert has_element?(view, "#bolinhas-ciclos span:nth-child(2).current")
+        assert_push_event(view, "atividade", %{texto: "Ciclo 2 iniciado."})
+      end
+
+      assert %SalaAoVivo{fase: :foco, ciclo: 2, fases_puladas: 2} =
+               SalaAoVivo.estado(ctx.sala.codigo)
+    end
+
+    test "a troca de fase pelo horário chega a todas as abas", ctx do
+      # Um foco de 1 minuto que dura 60 ms, e um intervalo longo o bastante para o teste
+      sala = sala_fixture(foco_min: 1, intervalo_min: 30, anfitriao: ctx.ana)
+      on_exit(fn -> fechar_sala(sala.codigo) end)
+      start_supervised!({SalaAoVivo, sala: sala, ms_por_minuto: 60})
+      SalaAoVivo.inscrever(sala.codigo)
+
+      {view_ana, view_bia} = comecar_sessao(ctx, sala)
+      assert_receive {:sala_ao_vivo, :fase_mudou, %{fase: :intervalo}}, 1_000
+
+      for view <- [view_ana, view_bia] do
+        assert has_element?(view, "#texto-fase", "Intervalo")
+        assert_push_event(view, "atividade", %{texto: "Intervalo iniciado."})
+      end
+    end
+
+    test "a sessão concluída mostra o fim para todos", ctx do
+      sala = sala_fixture(ciclos: 1, anfitriao: ctx.ana)
+      on_exit(fn -> fechar_sala(sala.codigo) end)
+      {view_ana, view_bia} = comecar_sessao(ctx, sala)
+
+      view_ana |> element("#confirmar-pular") |> render_click()
+
+      for view <- [view_ana, view_bia] do
+        assert has_element?(view, "#texto-fase", "Concluída")
+        assert has_element?(view, "#controles.escondido")
+        assert has_element?(view, "#bolinhas-ciclos span.complete")
+        assert atributo(view, "#contagem", "data-restante") == "0"
+        assert_push_event(view, "atividade", %{texto: "Ciclos concluídos."})
+        # O sala.js abre a janela de fim com este aviso
+        assert_push_event(view, "sessao_concluida", %{})
+      end
+    end
+
+    test "fora da sessão, os comandos do relógio mostram um aviso", ctx do
       view = abrir_aba(ctx.ana, ctx.sala)
 
-      for id <- ~w(sidebar modal-ajuda painel-relogio lista-atividades
+      assert render_click(view, "pausar", %{}) =~ "A sessão não está em andamento."
+    end
+  end
+
+  describe "convivência com os scripts" do
+    # Sem phx-update="ignore", cada atualização da LiveView desfaria o que um script
+    # mudou: a contagem (hook .Contagem), a atividade e as janelas abertas (sala.js e
+    # comum.js).
+    test "as partes que os scripts mudam são ignoradas nas atualizações", ctx do
+      view = abrir_aba(ctx.ana, ctx.sala)
+
+      for id <- ~w(sidebar modal-ajuda relogio anel lista-atividades
                    modal-pular modal-encerrar modal-sair) do
         assert has_element?(view, ~s(##{id}[phx-update="ignore"])), "##{id} sem phx-update"
       end
     end
 
-    # Metas, "Estou pronto" e o começo da sessão vêm do servidor agora: se fossem
-    # ignoradas, não mudariam quando alguém clica em outra aba
+    # Metas, "Estou pronto", o começo da sessão e o painel do relógio vêm do servidor:
+    # se fossem ignorados, não mudariam quando alguém clica em outra aba
     test "as partes que o servidor desenha não são ignoradas", ctx do
       view = abrir_aba(ctx.ana, ctx.sala)
 
       for id <- ~w(tela-lobby inicio-sessao painel-metas-lobby tela-ao-vivo
-                   painel-metas-ao-vivo metas-grupo) do
+                   painel-metas-ao-vivo metas-grupo painel-relogio contagem controles) do
         refute has_element?(view, ~s(##{id}[phx-update="ignore"])), "##{id} com phx-update"
       end
     end

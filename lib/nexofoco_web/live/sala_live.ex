@@ -7,16 +7,25 @@ defmodule NexoFocoWeb.SalaLive do
   como presente, e cada entrada ou saída chega como `presence_diff` e redesenha as
   listas de participantes, sem recarregar a página.
 
-  Metas, "Estou pronto" e o começo da sessão passam pelo processo da sala
-  (`NexoFoco.SalaAoVivo`). A aba manda o comando para o processo e não muda nada
-  sozinha: o processo avisa todas as abas da sala, inclusive a que mandou, e cada
-  uma se redesenha com o estado novo. Assim todo mundo vê a mesma coisa.
+  Metas, "Estou pronto", o começo da sessão, pausar, retomar e pular passam pelo
+  processo da sala (`NexoFoco.SalaAoVivo`). A aba manda o comando para o processo e
+  não muda nada sozinha: o processo avisa todas as abas da sala, inclusive a que
+  mandou, e cada uma se redesenha com o estado novo. Assim todo mundo vê a mesma
+  coisa.
 
-  O cronômetro ainda roda no navegador, pelo `sala.js`, até a C4 (#17). A LiveView
-  avisa o script quando a sessão começa (evento `sessao_comecou`) e quando há algo
-  para o quadro "Atividade" (evento `atividade`). As partes que o script muda (o
-  relógio, a atividade e as janelas) têm `phx-update="ignore"`, para as
-  atualizações da LiveView não desfazerem o que ele fez.
+  ## Relógio
+
+  O painel do relógio (fase, ciclo, bolinhas e botões) é desenhado pelo servidor.
+  Só a contagem, o número e o anel, anda no navegador, pelo hook `.Contagem` (no
+  HTML): o servidor manda nos `data-*` quanto falta para a fase acabar, e o hook
+  conta para baixo a partir daí. Quem troca a fase é o processo da sala, no horário
+  de `fase_fim`, e a troca chega a todas as abas pelo aviso dele. Como a aba lê o
+  tempo do processo ao montar, recarregar a página ou reconectar volta ao tempo
+  certo.
+
+  O `sala.js` cuida do quadro "Atividade" e das janelas. A LiveView avisa o script
+  com `push_event`: `atividade` (um acontecimento para o quadro), `sessao_concluida`
+  (abre a janela de fim) e `meta_adicionada` (limpa o campo da meta).
   """
   use NexoFocoWeb, :live_view
 
@@ -62,11 +71,10 @@ defmodule NexoFocoWeb.SalaLive do
           |> listar_presentes()
           |> assign_estado(estado)
 
-        # Quem chega com a sessão em andamento também liga o cronômetro do sala.js.
-        # Ele começa do zero: o tempo certo vem com a C4 (#17).
+        # Quem abre a sala depois do fim também vê a janela de fim
         socket =
-          if connected?(socket) and SalaAoVivo.em_andamento?(estado),
-            do: push_event(socket, "sessao_comecou", %{}),
+          if connected?(socket) and estado.fase == :concluida,
+            do: push_event(socket, "sessao_concluida", %{}),
             else: socket
 
         {:ok, socket}
@@ -101,6 +109,24 @@ defmodule NexoFocoWeb.SalaLive do
 
     sala.codigo
     |> SalaAoVivo.comecar(eu.id, presentes)
+    |> responder(socket)
+  end
+
+  def handle_event("pausar", _params, socket) do
+    socket.assigns.sala.codigo |> SalaAoVivo.pausar() |> responder(socket)
+  end
+
+  def handle_event("retomar", _params, socket) do
+    socket.assigns.sala.codigo |> SalaAoVivo.retomar() |> responder(socket)
+  end
+
+  # Pula a fase que está na tela. Se outra pessoa pulou antes, ou se o tempo acabou
+  # nesse meio-tempo, o processo recusa, em vez de pular a fase seguinte também.
+  def handle_event("pular", _params, socket) do
+    %{sala: sala, estado: estado} = socket.assigns
+
+    sala.codigo
+    |> SalaAoVivo.pular(de: {estado.fase, estado.ciclo})
     |> responder(socket)
   end
 
@@ -160,6 +186,8 @@ defmodule NexoFocoWeb.SalaLive do
   defp mensagem(:faltam_prontos),
     do: "Ainda tem gente se preparando. A sessão começa quando todos estiverem prontos."
 
+  defp mensagem(:nao_esta_em_andamento), do: "A sessão não está em andamento."
+  defp mensagem(:outra_fase), do: "A fase já tinha mudado. Confira o relógio."
   defp mensagem(:ja_comecou), do: "A sessão já começou."
   defp mensagem(:sessao_terminou), do: "A sessão já terminou."
   defp mensagem(:sala_fechada), do: "A sala foi fechada. Recarregue a página para abrir de novo."
@@ -178,14 +206,47 @@ defmodule NexoFocoWeb.SalaLive do
     socket =
       socket
       |> avisar_metas_concluidas(socket.assigns.estado, estado)
+      |> avisar_relogio(evento, estado)
       |> assign_estado(estado)
 
-    socket =
-      if evento == :comecou,
-        do: push_event(socket, "sessao_comecou", %{}),
-        else: socket
-
     {:noreply, socket}
+  end
+
+  # O que aconteceu com o relógio vai para o quadro "Atividade" de todos. Quando a
+  # sessão é concluída, todos veem a janela de fim.
+  defp avisar_relogio(socket, evento, estado) do
+    textos =
+      case evento do
+        :comecou -> ["Sessão iniciada."]
+        :pausou -> ["Relógio pausado."]
+        :retomou -> ["Relógio retomado."]
+        :pulou -> ["Fase pulada.", texto_da_troca(estado)]
+        :fase_mudou -> [texto_da_troca(estado)]
+        :encerrou -> ["Sessão encerrada."]
+        _outro -> []
+      end
+
+    socket = Enum.reduce(textos, socket, &avisar_atividade(&2, &1, estado))
+
+    if evento in [:pulou, :fase_mudou] and estado.fase == :concluida,
+      do: push_event(socket, "sessao_concluida", %{}),
+      else: socket
+  end
+
+  defp texto_da_troca(%{fase: :intervalo}), do: "Intervalo iniciado."
+  defp texto_da_troca(%{fase: :foco, ciclo: ciclo}), do: "Ciclo #{ciclo} iniciado."
+  defp texto_da_troca(%{fase: :concluida}), do: "Ciclos concluídos."
+
+  defp avisar_atividade(socket, texto, estado) do
+    push_event(socket, "atividade", %{texto: texto, momento: momento_da_sessao(estado)})
+  end
+
+  # Há quanto tempo a sessão começou, pausas incluídas: "12:34"
+  defp momento_da_sessao(%{iniciada_em: nil}), do: nil
+
+  defp momento_da_sessao(estado) do
+    segundos = DateTime.diff(DateTime.utc_now(), estado.iniciada_em, :second)
+    minutos_e_segundos(max(segundos, 0))
   end
 
   # Com a sessão em andamento, cada meta que acabou de ser concluída vai para o
@@ -197,8 +258,7 @@ defmodule NexoFocoWeb.SalaLive do
       depois.metas
       |> Enum.filter(&(&1.concluida and not MapSet.member?(ja_concluidas, &1.id)))
       |> Enum.reduce(socket, fn meta, socket ->
-        texto = "#{nome_de(socket, meta.usuario_id)} concluiu uma meta."
-        push_event(socket, "atividade", %{texto: texto})
+        avisar_atividade(socket, "#{nome_de(socket, meta.usuario_id)} concluiu uma meta.", depois)
       end)
     else
       socket
@@ -234,9 +294,36 @@ defmodule NexoFocoWeb.SalaLive do
 
     assign(socket,
       estado: estado,
+      contagem: contagem(estado),
       eu_pronto?: SalaAoVivo.pronto?(estado, eu.id),
       minhas_metas: SalaAoVivo.metas_de(estado, eu.id)
     )
+  end
+
+  # O tempo que o hook .Contagem desenha, calculado quando o estado chega:
+  #
+  #   * fim - o horário de fim da fase, em milissegundos desde 1970. O hook só
+  #     recalcula quando ele (ou a pausa) muda, ou seja, quando a fase troca, pausa
+  #     ou volta.
+  #   * restante - quantos milissegundos faltam agora
+  #   * duracao - quantos milissegundos a fase dura, para o anel
+  #   * pausada - se o relógio está parado
+  #
+  # No lobby, o relógio fica parado no tempo cheio do foco, e depois do fim, zerado.
+  defp contagem(%SalaAoVivo{fase_fim: nil} = estado) do
+    duracao = estado.sala.foco_min * estado.ms_por_minuto
+    restante = if estado.fase == :lobby, do: duracao, else: 0
+
+    %{fim: nil, restante: restante, duracao: duracao, pausada: true}
+  end
+
+  defp contagem(estado) do
+    %{
+      fim: DateTime.to_unix(estado.fase_fim, :millisecond),
+      restante: SalaAoVivo.restante_ms(estado),
+      duracao: DateTime.diff(estado.fase_fim, estado.fase_inicio, :millisecond),
+      pausada: SalaAoVivo.pausada?(estado)
+    }
   end
 
   defp form_meta(titulo), do: to_form(%{"titulo" => titulo}, as: :meta)
@@ -250,6 +337,44 @@ defmodule NexoFocoWeb.SalaLive do
   defp total_de_presentes(presentes), do: "#{length(presentes)} presentes"
 
   defp no_lobby?(estado), do: estado.fase == :lobby
+
+  defp no_intervalo?(estado), do: estado.fase == :intervalo
+
+  defp texto_da_fase(estado) do
+    if SalaAoVivo.pausada?(estado) do
+      "Pausado"
+    else
+      case estado.fase do
+        :intervalo -> "Intervalo"
+        :concluida -> "Concluída"
+        :encerrada -> "Encerrada"
+        _foco_ou_lobby -> "Foco"
+      end
+    end
+  end
+
+  # As bolinhas dos ciclos: as de trás concluídas (com o check), a do ciclo atual
+  # destacada. Quando a sessão é concluída, todas ficam concluídas.
+  defp bolinha_concluida?(estado, n), do: n < estado.ciclo or estado.fase == :concluida
+  defp bolinha_atual?(estado, n), do: n == estado.ciclo and estado.fase != :concluida
+
+  # 1 500 000 ms → "25:00". Arredonda para cima, como o hook: "00:01" até o último
+  # instante da fase.
+  defp formatar_relogio(ms), do: minutos_e_segundos(div(ms + 999, 1000))
+
+  defp minutos_e_segundos(segundos) do
+    minutos = segundos |> div(60) |> Integer.to_string() |> String.pad_leading(2, "0")
+    resto = segundos |> rem(60) |> Integer.to_string() |> String.pad_leading(2, "0")
+    "#{minutos}:#{resto}"
+  end
+
+  # O comprimento da borda do anel (2 × 3,14 × raio 143), o mesmo do hook e do CSS.
+  # Quanto mais o anel "esvazia", maior o deslocamento.
+  @circunferencia 898.5
+
+  defp deslocamento_do_anel(%{restante: restante, duracao: duracao}) do
+    Float.round(@circunferencia * (1 - restante / duracao), 2)
+  end
 
   defp pronto?(estado, pessoa), do: SalaAoVivo.pronto?(estado, pessoa.id)
 
