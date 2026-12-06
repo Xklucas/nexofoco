@@ -538,6 +538,19 @@ input[type=number]::-webkit-inner-spin-button{
   align-items:center;
   gap:20px
 }
+.profile-link{
+  display:flex;
+  align-items:center;
+  gap:8px
+}
+.profile-name{
+  max-width:min(48vw,12rem);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:11px;
+  font-weight:600
+}
 .header-date{
   display:flex;
   align-items:center;
@@ -1180,6 +1193,20 @@ input[type=number]::-webkit-inner-spin-button{
   background:#f8efe0;
   color:#a48961;
   border-color:#eedfca
+}
+.flash-group{
+  display:contents
+}
+.flash-group .notice[hidden]{
+  display:none
+}
+.flash-group .notice .fechar-aviso{
+  margin-left:auto;
+  width:26px;
+  height:26px;
+  padding:0;
+  color:inherit;
+  font-size:18px
 }
 /* Janela sobreposta (ajuda e confirmações): aparece quando o JavaScript remove a classe escondido */
 .modal{
@@ -2688,16 +2715,18 @@ input[type=number]::-webkit-inner-spin-button{
   padding:4px;
   margin:28px 0 25px
 }
-.auth-tabs button{
+.auth-tabs a{
   border:0;
   background:transparent;
   border-radius:5px;
   padding:10px;
   flex:1;
   font-size:11px;
-  color:#99a38a
+  color:#99a38a;
+  text-align:center;
+  text-decoration:none
 }
-.auth-tabs button.selected{
+.auth-tabs a.selected{
   background:#fff;
   color:#5d7350;
   box-shadow:0 1px 4px #263c3209;
@@ -4013,7 +4042,7 @@ input[type=number]::-webkit-inner-spin-button{
     margin-top:25px;
     margin-bottom:23px
   }
-  .auth-tabs button{
+  .auth-tabs a{
     font-size:12px
   }
   .input-icon input{
@@ -4193,7 +4222,7 @@ input[type=number]::-webkit-inner-spin-button{
 .access-story-content > p { font-size: 14px; color: #768a65; }
 .access-form-inner > p { color: #77856b; }
 .access-overline { font-size: 9px; color: #7c8a6f; }
-.auth-tabs button { font-size: 13px; color: #7b896c; }
+.auth-tabs a { font-size: 13px; color: #7b896c; }
 .remember { font-size: 12px; color: #748466; }
 .auth-divider, .access-form-inner .auth-note, .access-footer, .access-copyright { font-size: 10px; color: #7c8b6f; }
 .access-story-content { padding-bottom: 5px; }

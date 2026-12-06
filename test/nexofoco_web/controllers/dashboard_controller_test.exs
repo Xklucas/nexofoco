@@ -8,7 +8,7 @@ defmodule NexoFocoWeb.DashboardControllerTest do
   # Toda página precisa de um @usuario_atual: aqui é a Ana, posta na sessão do navegador
   setup %{conn: conn} do
     ana = usuario_fixture(nome: "Ana Souza")
-    %{conn: init_test_session(conn, usuario_id: ana.id), ana: ana}
+    %{conn: init_test_session(conn, usuario_autenticado_id: ana.id), ana: ana}
   end
 
   describe "GET /dashboard" do
@@ -24,6 +24,26 @@ defmodule NexoFocoWeb.DashboardControllerTest do
       html = conn |> get(~p"/dashboard") |> html_response(200)
 
       assert html =~ ~r{src="/js/comum.js".*src="/js/entrar.js"}s
+    end
+
+    test "a barra lateral e o topo mostram os dados do usuário de cada sessão", ctx do
+      iris = usuario_fixture(nome: "Íris Maia Santos", cor: "purple")
+      outra_conn = init_test_session(build_conn(), usuario_autenticado_id: iris.id)
+
+      for {conn, nome, iniciais, cor} <- [
+            {ctx.conn, "Ana Souza", "AS", "green"},
+            {outra_conn, "Íris Maia Santos", "ÍS", "purple"}
+          ] do
+        pagina = conn |> get(~p"/dashboard") |> html_response(200) |> LazyHTML.from_document()
+
+        assert pagina |> LazyHTML.query(".sidebar-profile strong") |> LazyHTML.text() == nome
+        assert pagina |> LazyHTML.query(".topbar .profile-name") |> LazyHTML.text() == nome
+
+        for seletor <- [".sidebar-profile .avatar", ".topbar .avatar"] do
+          avatar = LazyHTML.query(pagina, seletor <> "." <> cor)
+          assert avatar |> LazyHTML.text() |> String.trim() == iniciais
+        end
+      end
     end
 
     test "mostra as três sessões mais recentes, com link para o resumo", %{conn: conn, ana: ana} do

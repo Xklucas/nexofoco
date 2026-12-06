@@ -128,7 +128,8 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 | `/` | `AcessoController.new` | `acesso_html/new` | `acesso.js` |
 | `/dashboard` | `DashboardController.index` | `dashboard_html/index` | `entrar.js` |
 | `/salas` | `SalaController.index` | `sala_html/index` | `salas.js` |
-| `/criar` | `SalaController.new` | `sala_html/new` | `criar.js` |
+| `/salas/nova` | `SalaController.new` | `sala_html/new` | `criar.js` |
+| `POST /salas` | `SalaController.create` | `sala_html/new` (se houver erro) | `criar.js` |
 | `/entrar` | `SalaController.entrar` | `sala_html/entrar` | `entrar.js` |
 | `/salas/:codigo` | `SalaController.show` | `sala_html/show` | `sala.js` |
 | `/sala` | `SalaController.ponte` | — | — |
@@ -136,11 +137,14 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 | `/historico/:id` | `SessaoController.show` | `sessao_html/show` | — |
 | `/resumo` | `SessaoController.ponte` | — | — |
 | `/estatisticas` | `EstatisticaController.index` | `estatistica_html/index` | — |
-| `/configuracoes` | `ConfiguracaoController.edit` | `configuracao_html/edit` | `configuracoes.js` |
+| `GET /configuracoes` | `ConfiguracaoController.edit` | `configuracao_html/edit` | `configuracoes.js` |
+| `PUT /configuracoes` | `ConfiguracaoController.update` | Redireciona após salvar nome e cor | — |
 
 "Sessão" no código é sempre a sessão de estudo. O login fica com o `AcessoController`.
 
-A sala fica em `/salas/:codigo` e vem do banco. `/sala` é só uma ponte para os formulários de entrar e de criar sala, que ainda enviam `GET /sala?...`: com código, redireciona para `/salas/:codigo`. Ela sai quando esses formulários passarem a fazer POST (issues #9 e #10).
+A sala fica em `/salas/:codigo` e vem do banco. Para criar uma, `/salas/nova` mostra o formulário e `POST /salas` grava a sala com `NexoFoco.Salas.criar_sala/2`: o anfitrião é o `@usuario_atual` e o código é sorteado no servidor. Depois de gravar, o site leva para `/salas/:codigo`. Se o changeset não passar, a página volta com os erros ao lado de cada campo. O `criar.js` só cuida do ritmo, dos ciclos e da prévia.
+
+`/sala` é só uma ponte para o formulário de entrar, que ainda envia `GET /sala?codigo=...` e é redirecionado para `/salas/:codigo`. Sai com a B2 (#10), quando esse formulário passar a fazer `POST /entrar`.
 
 O resumo de uma sessão fica em `/historico/:id` e vem do banco. `/resumo` é outra ponte: o formulário de encerrar da sala ainda envia `GET /resumo?...` com os resultados na URL, e ela leva para `/historico`. Sai com a C5 (#18), quando encerrar a sessão passar a gravar o resultado e levar todos para `/historico/:id`.
 
@@ -172,11 +176,11 @@ NexoFoco.Sessoes.buscar_sessao!(id)                  # %Sessao{} com sala, metas
 
 O formato de `resultado` está na documentação de `registrar_sessao/2`, em `lib/nexofoco/sessoes.ex`.
 
-Toda página recebe `@usuario_atual` (um `%NexoFoco.Contas.Usuario{}`), colocado por `NexoFocoWeb.UsuarioAtual`: como plug nos controllers e com `on_mount` nas LiveViews.
+Nas páginas internas, `@usuario_atual` é um `%NexoFoco.Contas.Usuario{}` carregado da sessão por `NexoFocoWeb.UsuarioAtual`. Sem sessão autenticada, o acesso redireciona para `/` com um aviso. Use `on_mount: NexoFocoWeb.UsuarioAtual` no `live_session` das LiveViews internas.
 
 **Dados de exemplo:** o `seeds.exs` cria três contas com a senha `12345678` (`lucas@nexofoco.test`, `otavio@nexofoco.test` e `mateus@nexofoco.test`), as salas `NX4K7Q`, `ED5B9T` e `LC2W8M` e seis sessões nos últimos dias.
 
-**Modo demonstração:** enquanto o login não existe, `@usuario_atual` é o primeiro usuário do banco (Lucas). Para ver o site como outra pessoa, acrescente `?como=ID` a qualquer página, por exemplo `/dashboard?como=2`. A escolha fica guardada na sessão do navegador. Para testar a sala com duas pessoas, use uma janela anônima para a segunda. O modo demonstração sai com a issue #5.
+Para testar a sala com duas pessoas, entre com contas distintas em navegadores separados ou use uma janela anônima para a segunda conta. O botão **Sair da conta** encerra a sessão atual.
 
 ### Sala ao vivo
 
@@ -207,7 +211,7 @@ As regras dos ciclos são as do `sala.js`: um foco pulado não conta como ciclo 
 - `Layouts.app`, em `components/layouts.ex`, é a casca das páginas internas: barra lateral, topo, janela de ajuda e scripts. A tela de acesso não usa essa casca. Cada template começa assim:
 
 ```heex
-<Layouts.app flash={@flash} ativo={:salas} script="sala.js">
+<Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:salas} script="sala.js">
   ...conteúdo da página...
   <:janelas>...janelas (modais) próprias da página...</:janelas>
 </Layouts.app>
@@ -215,6 +219,7 @@ As regras dos ciclos são as do `sala.js`: um foco pulado não conta como ciclo 
 
 - `ativo` diz qual item do menu fica marcado: `:dashboard`, `:salas`, `:historico`, `:estatisticas` ou `:configuracoes`.
 - `script` é o arquivo da página em `priv/static/js/`. A casca carrega o `comum.js` antes dele, porque os scripts das páginas usam funções do `comum.js`.
+- `usuario_atual` fornece o nome, as iniciais e a cor do avatar da barra lateral e do topo. As mensagens flash aparecem acima do conteúdo, com o estilo `.notice`.
 
 ### Testes
 
@@ -231,24 +236,40 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 
 | Arquivo | O que verifica |
 | --- | --- |
-| `contas_test.exs` | Buscar usuário e o usuário do modo demonstração. |
+| `contas_test.exs` | Cadastro, autenticação, consulta de usuários e validações do perfil. |
 | `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém. |
 | `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
 | `sala_ao_vivo_test.exs` | O processo da sala: um por código, as trocas de fase pelo horário, pausar, retomar, pular e encerrar, e que derrubar uma sala não afeta as outras. Não usa o banco, e um minuto da sala dura 60 ms. |
-| `usuario_atual_test.exs` | O `@usuario_atual` do modo demonstração, o `?como=ID` e o `on_mount`. |
-| `acesso_controller_test.exs` | A tela de acesso abre com o título padrão e sem a barra lateral. |
+| `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
+| `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
 | `dashboard_controller_test.exs` | O menu marca "Visão geral", o `comum.js` carrega antes do script da página, e as três sessões mais recentes levam ao resumo. |
-| `sala_controller_test.exs` | As telas de salas; a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente; e a ponte `/sala`. |
+| `sala_controller_test.exs` | As telas de salas; criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros); a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente; e a ponte `/sala`. |
+| `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset. |
 | `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
 | `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
 | `estatistica_controller_test.exs` | O menu marca "Estatísticas", e a página não carrega script próprio. |
-| `configuracao_controller_test.exs` | O formulário do perfil, com "Configurações" marcado no menu. |
+| `configuracao_controller_test.exs` | Exibição e atualização do perfil, confirmação e erros do formulário. |
 | `error_html_test.exs`, `error_json_test.exs` | As páginas de erro, geradas pelo Phoenix. |
 
 Quando criar uma tela nova, siga esta ordem: rota no `router.ex`, ação no controller do recurso, template em `<recurso>_html/` e um teste no arquivo de teste do controller.
 
+### Testes no navegador
+
+Com Node.js 20 ou mais recente e o PostgreSQL local rodando, execute `mix setup` se o projeto ainda não estiver configurado. Na raiz do repositório, inicie o servidor com `mix phx.server` e deixe-o aberto. Em outro terminal, rode:
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+O Playwright usa `http://127.0.0.1:4000`. Para outra porta, defina `E2E_BASE_URL` com a URL do servidor. Os testes criam contas e salas no banco usado pelo servidor, então rode em uma base de desenvolvimento ou de teste.
+
+O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrada por código (#10), da sala ao vivo (#15 a #17) e da gravação do resumo (#18). Enquanto essas entregas não estiverem integradas, `npx playwright test -g "cria uma conta"` roda apenas o teste de cadastro.
+
 ### O que ainda é simulado
 
-- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
+- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco, e criar sala grava no banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
 - A sala e o cronômetro ainda rodam só no navegador, pelo `sala.js`. O processo que vai sincronizar os participantes já existe (`NexoFoco.SalaAoVivo`), mas a página só passa a usá-lo com a C2 (#15) e a C4 (#17).

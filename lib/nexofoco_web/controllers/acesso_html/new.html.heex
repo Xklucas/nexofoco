@@ -24,16 +24,57 @@
 
   <section class="access-form">
     <div class="access-form-inner">
-      <div class="auth-tabs">
-        <button type="button" id="aba-entrar" class="selected">Entrar</button>
-        <button type="button" id="aba-criar">Criar conta</button>
-      </div>
+      <p
+        :if={aviso = Phoenix.Flash.get(@flash, :error)}
+        id="aviso-acesso"
+        class="notice warning"
+        role="alert"
+      >
+        {aviso}
+      </p>
+      <nav class="auth-tabs" aria-label="Acesso">
+        <.link
+          href={~p"/"}
+          id="aba-entrar"
+          class={[@modo == :entrar && "selected"]}
+          aria-current={@modo == :entrar && "page"}
+        >
+          Entrar
+        </.link>
+        <.link
+          href={~p"/?modo=criar"}
+          id="aba-criar"
+          class={[@modo == :criar && "selected"]}
+          aria-current={@modo == :criar && "page"}
+        >
+          Criar conta
+        </.link>
+      </nav>
 
-      <%!-- Se os campos estiverem certos, o formulário é enviado e o navegador abre o /dashboard --%>
-      <form id="form-acesso" action={~p"/dashboard"} method="post" novalidate>
-        <label class="field escondido" id="campo-nome">
-          Nome completo <input id="nome" name="nome" placeholder="Seu nome" />
-          <span id="erro-nome" class="field-error"></span>
+      <.form
+        for={@form}
+        id="form-acesso"
+        action={if @modo == :criar, do: ~p"/cadastro", else: ~p"/acesso"}
+        method="post"
+        novalidate
+      >
+        <label :if={@modo == :criar} class="field" id="campo-nome">
+          Nome completo
+          <input
+            id="nome"
+            name={@form[:nome].name}
+            value={@form[:nome].value}
+            class={[@form[:nome].errors != [] && "invalido"]}
+            aria-describedby="erro-nome"
+            aria-invalid={to_string(@form[:nome].errors != [])}
+            autocomplete="name"
+            placeholder="Seu nome"
+          />
+          <span id="erro-nome" class="field-error">
+            <%= for {mensagem, _opts} <- @form[:nome].errors do %>
+              {mensagem}
+            <% end %>
+          </span>
         </label>
         <label class="field">
           E-mail
@@ -46,12 +87,21 @@
               rx="2"
             /><path d="m3 6 9 7 9-7" /></svg><input
               id="email"
-              name="email"
+              name={@form[:email].name}
+              value={@form[:email].value}
+              class={[@form[:email].errors != [] && "invalido"]}
+              aria-describedby="erro-email"
+              aria-invalid={to_string(@form[:email].errors != [])}
+              autocomplete="email"
               type="email"
               placeholder="voce@universidade.br"
             />
           </div>
-          <span id="erro-email" class="field-error"></span>
+          <span id="erro-email" class="field-error">
+            <%= for {mensagem, _opts} <- @form[:email].errors do %>
+              {mensagem}
+            <% end %>
+          </span>
         </label>
         <label class="field">
           Senha
@@ -64,9 +114,13 @@
               rx="2"
             /><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" /></svg><input
               id="senha"
-              name="senha"
+              name={@form[:senha].name}
+              class={[@form[:senha].errors != [] && "invalido"]}
+              aria-describedby="erro-senha"
+              aria-invalid={to_string(@form[:senha].errors != [])}
+              autocomplete={if @modo == :criar, do: "new-password", else: "current-password"}
               type="password"
-              placeholder="Pelo menos 8 caracteres"
+              placeholder={if @modo == :criar, do: "Pelo menos 8 caracteres", else: "Sua senha"}
             /><button type="button" class="icon-btn" id="mostrar-senha" aria-label="Mostrar senha"><svg
               class="icon"
               viewBox="0 0 24 24"
@@ -77,22 +131,23 @@
               r="3"
             /></svg></button>
           </div>
-          <span id="erro-senha" class="field-error"></span>
+          <span id="erro-senha" class="field-error">
+            <%= for {mensagem, _opts} <- @form[:senha].errors do %>
+              {mensagem}
+            <% end %>
+          </span>
         </label>
-        <label class="remember" id="lembrar"><input name="lembrar" type="checkbox" />Manter conectado</label>
-        <button class="btn btn-primary full" type="submit"><span id="texto-botao">Entrar</span><svg
+        <button class="btn btn-primary full" type="submit"><span id="texto-botao">{if @modo ==
+                                                                                        :criar,
+                                                                                      do:
+                                                                                        "Criar conta",
+                                                                                      else:
+                                                                                        "Entrar"}</span><svg
           class="icon"
           viewBox="0 0 24 24"
           aria-hidden="true"
         ><path d="M5 12h14m-5-5 5 5-5 5" /></svg></button>
-      </form>
-
-      <div class="auth-divider"><span>ou</span></div>
-      <a class="btn btn-outline full" href={~p"/dashboard"}><svg
-        class="icon"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      ><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg>Explorar demonstração</a>
+      </.form>
     </div>
   </section>
 </main>

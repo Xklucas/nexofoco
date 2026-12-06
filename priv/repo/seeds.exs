@@ -5,8 +5,7 @@
 # O `mix setup` e o `mix ecto.reset` já rodam este arquivo. Pode rodar de novo:
 # o que já existe não é criado outra vez.
 #
-# As três contas têm a senha 12345678. A primeira (Lucas) é a do modo demonstração
-# (NexoFocoWeb.UsuarioAtual).
+# As três contas têm a senha 12345678.
 
 alias NexoFoco.Contas.Usuario
 alias NexoFoco.Repo

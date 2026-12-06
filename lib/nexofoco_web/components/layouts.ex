@@ -10,6 +10,8 @@ defmodule NexoFocoWeb.Layouts do
   """
   use NexoFocoWeb, :html
 
+  alias NexoFoco.Contas.Usuario
+
   embed_templates "layouts/*"
 
   @doc """
@@ -19,7 +21,7 @@ defmodule NexoFocoWeb.Layouts do
   próprias da página vão no slot `<:janelas>`. O `comum.js` é sempre carregado
   antes do `script` da página, porque os scripts das páginas usam funções dele.
 
-      <Layouts.app flash={@flash} ativo={:salas} script="sala.js">
+      <Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:salas} script="sala.js">
         <h1>Conteúdo da página</h1>
 
         <:janelas>
@@ -31,6 +33,7 @@ defmodule NexoFocoWeb.Layouts do
   e `:configuracoes`.
   """
   attr :flash, :map, required: true, doc: "as mensagens flash"
+  attr :usuario_atual, Usuario, required: true
   attr :ativo, :atom, default: nil, doc: "item do menu marcado como ativo"
   attr :script, :string, default: nil, doc: "script da página, em priv/static/js"
 
@@ -38,6 +41,8 @@ defmodule NexoFocoWeb.Layouts do
   slot :janelas, doc: "janelas (modais) próprias da página"
 
   def app(assigns) do
+    assigns = assign(assigns, :iniciais, iniciais_do_nome(assigns.usuario_atual.nome))
+
     ~H"""
     <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <div class="app-shell">
@@ -107,13 +112,15 @@ defmodule NexoFocoWeb.Layouts do
             aria-hidden="true"
           ><circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2-3 4m0 3h.01" /></svg><span>Ajuda e sobre</span></button>
           <div class="sidebar-profile">
-            <span class="avatar green perfil-avatar">LG</span>
-            <div><strong class="perfil-nome">Lucas Góes</strong></div>
-            <a class="icon-btn" href={~p"/"} aria-label="Sair da conta"><svg
-              class="icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            ><path d="M9 21H4V3h5m5 5 4 4-4 4m-6-4h12" /></svg></a>
+            <span class={["avatar", @usuario_atual.cor]} aria-hidden="true">{@iniciais}</span>
+            <div><strong>{@usuario_atual.nome}</strong></div>
+            <.form for={to_form(%{})} id="form-sair" action={~p"/acesso"} method="delete">
+              <button type="submit" class="icon-btn" aria-label="Sair da conta">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 21H4V3h5m5 5 4 4-4 4m-6-4h12" />
+                </svg>
+              </button>
+            </.form>
           </div>
         </div>
       </aside>
@@ -128,11 +135,21 @@ defmodule NexoFocoWeb.Layouts do
             ><path d="M4 6h16M4 12h16M4 18h16" /></svg></button>
           </div>
           <div class="topbar-right">
-            <a href={~p"/configuracoes"} class="profile-link" aria-label="Meu perfil"><span class="avatar small green perfil-avatar">LG</span></a>
+            <a
+              href={~p"/configuracoes"}
+              class="profile-link"
+              aria-label={"Perfil de #{@usuario_atual.nome}"}
+            >
+              <span class={["avatar small", @usuario_atual.cor]} aria-hidden="true">
+                {@iniciais}
+              </span>
+              <span class="profile-name">{@usuario_atual.nome}</span>
+            </a>
           </div>
         </header>
 
         <main class="main-content" id="conteudo" tabindex="-1">
+          <.flash_group flash={@flash} />
           {render_slot(@inner_block)}
         </main>
       </div>
@@ -166,8 +183,6 @@ defmodule NexoFocoWeb.Layouts do
 
     {render_slot(@janelas)}
 
-    <.flash_group flash={@flash} />
-
     <script src={~p"/js/comum.js"}>
     </script>
     <script :if={@script} src={~p"/js/#{@script}"}>
@@ -187,38 +202,36 @@ defmodule NexoFocoWeb.Layouts do
 
   def flash_group(assigns) do
     ~H"""
-    <div id={@id} aria-live="polite">
+    <div id={@id} class="flash-group">
       <.flash kind={:info} flash={@flash} />
       <.flash kind={:error} flash={@flash} />
 
       <.flash
         id="client-error"
         kind={:error}
-        title={gettext("We can't find the internet")}
+        title="Sem conexão"
         phx-disconnected={
-          show(".phx-client-error #client-error")
-          |> JS.remove_attribute("hidden", to: ".phx-client-error #client-error")
+          JS.remove_attribute("hidden", to: ".phx-client-error #client-error")
+          |> JS.show(to: ".phx-client-error #client-error", display: "flex")
         }
         phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
         hidden
       >
-        {gettext("Attempting to reconnect")}
-        <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
+        Tentando reconectar…
       </.flash>
 
       <.flash
         id="server-error"
         kind={:error}
-        title={gettext("Something went wrong!")}
+        title="Conexão interrompida"
         phx-disconnected={
-          show(".phx-server-error #server-error")
-          |> JS.remove_attribute("hidden", to: ".phx-server-error #server-error")
+          JS.remove_attribute("hidden", to: ".phx-server-error #server-error")
+          |> JS.show(to: ".phx-server-error #server-error", display: "flex")
         }
         phx-connected={hide("#server-error") |> JS.set_attribute({"hidden", ""})}
         hidden
       >
-        {gettext("Attempting to reconnect")}
-        <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
+        Tentando reconectar…
       </.flash>
     </div>
     """

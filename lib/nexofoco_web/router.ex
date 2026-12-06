@@ -8,8 +8,11 @@ defmodule NexoFocoWeb.Router do
     plug :put_root_layout, html: {NexoFocoWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
-    # @usuario_atual em toda página (modo demonstração até a A2, #5)
     plug NexoFocoWeb.UsuarioAtual
+  end
+
+  pipeline :exigir_login do
+    plug NexoFocoWeb.UsuarioAtual, :exigir_login
   end
 
   pipeline :api do
@@ -25,28 +28,31 @@ defmodule NexoFocoWeb.Router do
 
     # Frente A · Contas e acesso
     get "/", AcessoController, :new
-    # A1 (#4): post "/cadastro" e post "/acesso"
-    # A2 (#5): delete "/acesso"
+    post "/cadastro", AcessoController, :cadastrar
+    post "/acesso", AcessoController, :entrar
+    delete "/acesso", AcessoController, :sair
   end
 
-  # Páginas internas. A A2 (#5) acrescenta aqui o plug que exige login.
+  # Páginas internas
   scope "/", NexoFocoWeb do
-    pipe_through :browser
+    pipe_through [:browser, :exigir_login]
 
     # Frente A · Contas e acesso
     get "/configuracoes", ConfiguracaoController, :edit
+    put "/configuracoes", ConfiguracaoController, :update
 
     # Frente B · Salas, histórico e estatísticas
-    # Rotas fixas como /salas/nova (B1, #9) ficam acima de /salas/:codigo, da Frente C:
-    # o router testa as rotas em ordem, e "nova" também casaria com :codigo.
+    # /salas/nova fica acima de /salas/:codigo, da Frente C: o router testa as rotas
+    # em ordem, e "nova" também casaria com :codigo.
     get "/dashboard", DashboardController, :index
     get "/salas", SalaController, :index
-    get "/criar", SalaController, :new
+    get "/salas/nova", SalaController, :new
+    post "/salas", SalaController, :create
     get "/entrar", SalaController, :entrar
     get "/historico", SessaoController, :index
     get "/historico/:id", SessaoController, :show
     get "/estatisticas", EstatisticaController, :index
-    # Ponte para os formulários que ainda enviam GET /sala; sai com a B1 (#9) e a B2 (#10)
+    # Ponte para o formulário de entrar, que ainda envia GET /sala; sai com a B2 (#10)
     get "/sala", SalaController, :ponte
 
     # Ponte para o formulário de encerrar da sala, que ainda envia GET /resumo; sai com a C5 (#18)
