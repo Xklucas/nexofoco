@@ -4,5 +4,8 @@ defmodule NexoFocoWeb.DashboardHTML do
   """
   use NexoFocoWeb, :html
 
+  # As sessões recentes usam a linha do histórico: <SessaoHTML.sessao ... />
+  alias NexoFocoWeb.SessaoHTML
+
   embed_templates "dashboard_html/*"
 end

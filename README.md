@@ -133,13 +133,18 @@ As páginas são separadas **por recurso**: um controller por recurso, uma açã
 | `/salas/:codigo` | `SalaController.show` | `sala_html/show` | `sala.js` |
 | `/sala` | `SalaController.ponte` | — | — |
 | `/historico` | `SessaoController.index` | `sessao_html/index` | `historico.js` |
-| `/resumo` | `SessaoController.show` | `sessao_html/show` | `resumo.js` |
+| `/historico/:id` | `SessaoController.show` | `sessao_html/show` | — |
+| `/resumo` | `SessaoController.ponte` | — | — |
 | `/estatisticas` | `EstatisticaController.index` | `estatistica_html/index` | — |
 | `/configuracoes` | `ConfiguracaoController.edit` | `configuracao_html/edit` | `configuracoes.js` |
 
 "Sessão" no código é sempre a sessão de estudo. O login fica com o `AcessoController`.
 
-A sala fica em `/salas/:codigo` e vem do banco. `/sala` é só uma ponte para os formulários de entrar e de criar sala, que ainda enviam `GET /sala?...`: com código, redireciona para `/salas/:codigo`. Ela sai quando esses formulários passarem a fazer POST (issues #9 e #10). O resumo ainda lê os dados da query string (`/resumo?nome=...`) até a issue #12.
+A sala fica em `/salas/:codigo` e vem do banco. `/sala` é só uma ponte para os formulários de entrar e de criar sala, que ainda enviam `GET /sala?...`: com código, redireciona para `/salas/:codigo`. Ela sai quando esses formulários passarem a fazer POST (issues #9 e #10).
+
+O resumo de uma sessão fica em `/historico/:id` e vem do banco. `/resumo` é outra ponte: o formulário de encerrar da sala ainda envia `GET /resumo?...` com os resultados na URL, e ela leva para `/historico`. Sai com a C5 (#18), quando encerrar a sessão passar a gravar o resultado e levar todos para `/historico/:id`.
+
+A linha de uma sessão é um componente, `sessao_html/sessao.html.heex`, usado no histórico e nas sessões recentes do dashboard (`<SessaoHTML.sessao sessao={sessao} usuario={@usuario_atual} />`). As funções que formatam datas, durações e metas ficam em `NexoFocoWeb.SessaoHTML`. Os horários aparecem em UTC, como estão no banco.
 
 No `router.ex`, as rotas ficam em blocos comentados, um por frente do plano. Cada pessoa mexe no seu bloco, para os merges não se atropelarem.
 
@@ -208,9 +213,10 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
 | `usuario_atual_test.exs` | O `@usuario_atual` do modo demonstração, o `?como=ID` e o `on_mount`. |
 | `acesso_controller_test.exs` | A tela de acesso abre com o título padrão e sem a barra lateral. |
-| `dashboard_controller_test.exs` | O menu marca "Visão geral", e o `comum.js` carrega antes do script da página. |
+| `dashboard_controller_test.exs` | O menu marca "Visão geral", o `comum.js` carrega antes do script da página, e as três sessões mais recentes levam ao resumo. |
 | `sala_controller_test.exs` | As telas de salas; a sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente; e a ponte `/sala`. |
-| `sessao_controller_test.exs` | Histórico com o menu certo e o resumo da sessão. |
+| `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
+| `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
 | `estatistica_controller_test.exs` | O menu marca "Estatísticas", e a página não carrega script próprio. |
 | `configuracao_controller_test.exs` | O formulário do perfil, com "Configurações" marcado no menu. |
 | `error_html_test.exs`, `error_json_test.exs` | As páginas de erro, geradas pelo Phoenix. |
@@ -219,6 +225,6 @@ Quando criar uma tela nova, siga esta ordem: rota no `router.ex`, ação no cont
 
 ### O que ainda é simulado
 
-- Fora a sala (`/salas/:codigo`), os dados das páginas ainda estão escritos nos templates: o usuário "Lucas Góes", as listas de salas, o histórico e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
+- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
 - A sala e o cronômetro rodam só no navegador, pelo `sala.js`. A sincronização entre participantes depende do back-end em tempo real.

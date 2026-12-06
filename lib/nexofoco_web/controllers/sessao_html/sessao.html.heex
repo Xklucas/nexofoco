@@ -1,0 +1,24 @@
+<%!-- Uma linha do histórico. Recebe a sessão (com sala e metas) e a pessoa que está vendo,
+     para contar só as metas dela. As classes ultimos-7 e ultimos-30 são do filtro do historico.js. --%>
+<.link
+  class={"session-row #{classes_de_periodo(@sessao.iniciada_em)}"}
+  navigate={~p"/historico/#{@sessao.id}"}
+>
+  <span class="session-date">
+    <strong>{dia(@sessao.iniciada_em)}</strong>
+    <small>{mes_abreviado(@sessao.iniciada_em)}</small>
+  </span>
+  <span class="session-info">
+    <strong>{@sessao.sala.nome}</strong>
+    <span>
+      <span>{formatar_duracao(@sessao.foco_segundos)} de foco</span>
+      <i>·</i>
+      <span>{ciclos(@sessao.ciclos_concluidos)}</span>
+    </span>
+  </span>
+  <span class="session-goals">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+    {contagem_de_metas(metas_de(@sessao.metas, @usuario))} metas
+  </span>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+</.link>
