@@ -7,31 +7,17 @@ const ICONE_LIXEIRA = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
 // Parte 1 - Qual sala abrir
 
 // Os dados da sala vêm do servidor, nos atributos data-* de #dados-sala (veja sala_html/show.html.heex).
-// Sem código, a sala veio do formulário "Criar sala" e ainda não está salva no banco:
-// o código é sorteado aqui até a B1 (#9) passar a criar a sala no servidor.
+// O código de convite é sorteado pelo servidor quando a sala é criada (NexoFoco.Salas.criar_sala/2).
 const dadosSala = document.querySelector("#dados-sala").dataset;
 
 const sala = {
-    codigo: dadosSala.codigo || gerarCodigo(),
+    codigo: dadosSala.codigo,
     nome: dadosSala.nome,
     tema: dadosSala.tema,
     foco: Number(dadosSala.foco),
     intervalo: Number(dadosSala.intervalo),
     ciclos: Number(dadosSala.ciclos)
 };
-
-// Código de convite: 6 letras ou números sorteados (sem I, O, 0 e 1, que se confundem)
-function gerarCodigo() {
-    const caracteres = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let codigo = "";
-
-    for (let i = 0; i < 6; i++) {
-        const posicao = Math.floor(Math.random() * caracteres.length);
-        codigo = codigo + caracteres[posicao];
-    }
-
-    return codigo;
-}
 
 document.querySelector("#nome-sala").textContent = sala.nome;
 document.querySelector("#tema-sala").textContent = sala.tema;
