@@ -7,6 +7,12 @@ defmodule NexoFocoWeb.SalaControllerTest do
   alias NexoFoco.Repo
   alias NexoFoco.Salas.Sala
 
+  # As páginas de salas exigem login: aqui é a Ana, posta na sessão do navegador
+  setup %{conn: conn} do
+    ana = usuario_fixture(nome: "Ana Souza")
+    %{conn: init_test_session(conn, usuario_autenticado_id: ana.id), ana: ana}
+  end
+
   describe "GET /salas" do
     test "mostra Minhas salas ativo no menu", %{conn: conn} do
       html = conn |> get(~p"/salas") |> html_response(200)
@@ -38,11 +44,6 @@ defmodule NexoFocoWeb.SalaControllerTest do
   end
 
   describe "POST /salas" do
-    setup %{conn: conn} do
-      ana = usuario_fixture(nome: "Ana Souza")
-      %{conn: init_test_session(conn, usuario_id: ana.id), ana: ana}
-    end
-
     test "grava a sala com a pessoa como anfitriã e abre a sala pelo código", ctx do
       conn = post(ctx.conn, ~p"/salas", sala: atributos_de_sala(nome: "Física I", ciclos: 3))
 

@@ -15,7 +15,7 @@ defmodule NexoFocoWeb.UsuarioAtualTest do
             ~p"/dashboard",
             ~p"/configuracoes",
             ~p"/salas",
-            ~p"/criar",
+            ~p"/salas/nova",
             ~p"/entrar",
             ~p"/historico",
             ~p"/historico/1",
