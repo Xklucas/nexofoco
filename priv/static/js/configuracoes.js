@@ -23,7 +23,6 @@ formPerfil.addEventListener("submit", function (event) {
     erroPerfil.textContent = "";
     campoNome.classList.remove("invalido");
 
-    // Novo nome na barra lateral e no cartão do perfil
     nomesNaTela.forEach(function (nome) {
         nome.textContent = campoNome.value;
     });

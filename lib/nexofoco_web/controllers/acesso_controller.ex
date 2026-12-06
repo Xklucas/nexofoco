@@ -15,7 +15,7 @@ defmodule NexoFocoWeb.AcessoController do
   def cadastrar(conn, params) do
     case Contas.cadastrar_usuario(params) do
       {:ok, usuario} ->
-        iniciar_sessao(conn, usuario)
+        iniciar_sessao(conn, usuario, "Conta criada com sucesso.")
 
       {:error, changeset} ->
         conn
@@ -32,7 +32,7 @@ defmodule NexoFocoWeb.AcessoController do
         |> renderizar_formulario(:entrar, params, senha: {"E-mail ou senha inválidos.", []})
 
       usuario ->
-        iniciar_sessao(conn, usuario)
+        iniciar_sessao(conn, usuario, "Login realizado com sucesso.")
     end
   end
 
@@ -46,13 +46,14 @@ defmodule NexoFocoWeb.AcessoController do
     |> redirect(to: ~p"/")
   end
 
-  defp iniciar_sessao(conn, usuario) do
+  defp iniciar_sessao(conn, usuario, mensagem) do
     CSRFProtection.delete_csrf_token()
 
     conn
     |> configure_session(renew: true)
     |> clear_session()
     |> UsuarioAtual.guardar_na_sessao(usuario)
+    |> put_flash(:info, mensagem)
     |> redirect(to: ~p"/dashboard")
   end
 

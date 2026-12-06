@@ -184,7 +184,7 @@ Para testar a sala com duas pessoas, entre com contas distintas em navegadores s
 - `Layouts.app`, em `components/layouts.ex`, é a casca das páginas internas: barra lateral, topo, janela de ajuda e scripts. A tela de acesso não usa essa casca. Cada template começa assim:
 
 ```heex
-<Layouts.app flash={@flash} ativo={:salas} script="sala.js">
+<Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:salas} script="sala.js">
   ...conteúdo da página...
   <:janelas>...janelas (modais) próprias da página...</:janelas>
 </Layouts.app>
@@ -192,6 +192,7 @@ Para testar a sala com duas pessoas, entre com contas distintas em navegadores s
 
 - `ativo` diz qual item do menu fica marcado: `:dashboard`, `:salas`, `:historico`, `:estatisticas` ou `:configuracoes`.
 - `script` é o arquivo da página em `priv/static/js/`. A casca carrega o `comum.js` antes dele, porque os scripts das páginas usam funções do `comum.js`.
+- `usuario_atual` fornece o nome, as iniciais e a cor do avatar da barra lateral e do topo. As mensagens flash aparecem acima do conteúdo, com o estilo `.notice`.
 
 ### Testes
 
@@ -225,5 +226,5 @@ Quando criar uma tela nova, siga esta ordem: rota no `router.ex`, ação no cont
 
 ### O que ainda é simulado
 
-- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco. O resto ainda está escrito nos templates: o usuário "Lucas Góes", as listas de salas, os cartões do dashboard e as estatísticas. O banco já tem esses dados; falta cada página buscá-los.
+- A sala (`/salas/:codigo`), o histórico, o resumo de cada sessão e as sessões recentes do dashboard já vêm do banco. Os dados de exemplo ainda aparecem no formulário de perfil, nos participantes da sala, nas listas de salas, nos cartões do dashboard e nas estatísticas.
 - A sala e o cronômetro rodam só no navegador, pelo `sala.js`. A sincronização entre participantes depende do back-end em tempo real.

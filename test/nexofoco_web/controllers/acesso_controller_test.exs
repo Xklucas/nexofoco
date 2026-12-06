@@ -51,6 +51,15 @@ defmodule NexoFocoWeb.AcessoControllerTest do
 
       assert redirected_to(conn) == ~p"/dashboard"
       assert Contas.buscar_usuario(get_session(conn, :usuario_autenticado_id)).email == email
+
+      aviso =
+        conn
+        |> get(~p"/dashboard")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("#flash-group #flash-info.notice[role=status] p")
+
+      assert LazyHTML.text(aviso) == "Conta criada com sucesso."
     end
 
     test "mostra o erro do e-mail repetido na aba de cadastro", %{conn: conn} do
@@ -81,6 +90,9 @@ defmodule NexoFocoWeb.AcessoControllerTest do
       assert redirected_to(conn) == ~p"/dashboard"
       assert get_session(conn, :usuario_autenticado_id) == usuario.id
       assert get_session(conn, :temporario) == nil
+
+      html = conn |> get(~p"/dashboard") |> html_response(200)
+      assert html =~ "Login realizado com sucesso."
     end
 
     test "mostra o erro de senha inválida sem iniciar sessão", %{conn: conn} do
