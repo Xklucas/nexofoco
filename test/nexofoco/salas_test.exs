@@ -120,6 +120,17 @@ defmodule NexoFoco.SalasTest do
       assert [%Sala{}] = Salas.listar_salas(pessoa)
     end
 
+    test "traz o anfitrião e quem estudou em cada sessão" do
+      pessoa = usuario_fixture()
+      colega = usuario_fixture()
+      sala = sala_fixture(anfitriao: pessoa)
+      sessao_fixture(sala, participantes: [pessoa.id, colega.id])
+
+      assert [%Sala{anfitriao: anfitriao, sessoes: [sessao]}] = Salas.listar_salas(pessoa)
+      assert anfitriao.id == pessoa.id
+      assert sessao.participantes |> Enum.map(& &1.id) |> Enum.sort() == [pessoa.id, colega.id]
+    end
+
     test "é vazia para quem não tem salas" do
       assert Salas.listar_salas(usuario_fixture()) == []
     end

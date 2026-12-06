@@ -1,10 +1,16 @@
 defmodule NexoFocoWeb.SalaHTML do
   @moduledoc """
   Templates do `NexoFocoWeb.SalaController`, um arquivo por ação em `sala_html/`,
-  e as funções auxiliares do formulário "Criar sala".
+  e as funções auxiliares que eles usam.
+
+  `sala.html.heex` é um componente reaproveitado: o cartão de uma sala, usado em
+  Minhas salas e na visão geral:
+
+      <SalaHTML.sala sala={sala} situacao={SalaHTML.situacao(sala)} />
   """
   use NexoFocoWeb, :html
 
+  alias NexoFoco.SalaAoVivo
   alias NexoFoco.Salas.Sala
 
   embed_templates "sala_html/*"
@@ -26,4 +32,49 @@ defmodule NexoFocoWeb.SalaHTML do
   end
 
   def erros(campo), do: erros([campo])
+
+  # ---- Cartão da sala ----
+
+  @doc """
+  Em que pé a sala está agora, lido do processo da sala ao vivo (`NexoFoco.SalaAoVivo`):
+  a classe que o filtro do `salas.js` procura no cartão e o texto do selo.
+
+  Sem o processo aberto, ninguém começou uma sessão: quem entrar cai no lobby.
+  """
+  def situacao(%Sala{codigo: codigo}) do
+    estado = SalaAoVivo.estado(codigo)
+
+    cond do
+      estado == nil or estado.fase == :lobby -> %{classe: "sala-lobby", texto: "No lobby"}
+      SalaAoVivo.em_andamento?(estado) -> %{classe: "sala-ao-vivo", texto: "Em sessão"}
+      true -> %{classe: "sala-concluida", texto: "Concluída"}
+    end
+  end
+
+  @doc """
+  Quem estuda na sala: o anfitrião primeiro e depois quem já fez alguma sessão nela,
+  em ordem alfabética e sem repetir. A sala precisa vir com `:anfitriao` e
+  `sessoes: :participantes` carregados, como em `NexoFoco.Salas.listar_salas/1`.
+  """
+  def pessoas(%Sala{} = sala) do
+    participantes =
+      sala.sessoes
+      |> Enum.flat_map(fn sessao -> sessao.participantes end)
+      |> Enum.sort_by(fn participante -> participante.nome end)
+
+    Enum.uniq_by([sala.anfitriao | participantes], fn pessoa -> pessoa.id end)
+  end
+
+  @doc "O texto ao lado dos avatares: `[pessoa]` → `\"1 pessoa\"`."
+  def contagem_de_pessoas([_unica]), do: "1 pessoa"
+  def contagem_de_pessoas(pessoas), do: "#{length(pessoas)} pessoas"
+
+  @doc "A cor do ícone do cartão, conforme o tema da sala."
+  def cor_do_tema("Computação"), do: "purple"
+  def cor_do_tema("Leitura"), do: "peach"
+  def cor_do_tema("Idiomas"), do: "blue"
+  def cor_do_tema(_tema), do: "green"
+
+  @doc "`1` → `\"1 ciclo\"`, `4` → `\"4 ciclos\"`, como no histórico."
+  defdelegate ciclos(quantidade), to: NexoFocoWeb.SessaoHTML
 end

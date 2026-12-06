@@ -1,7 +1,7 @@
 <Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:dashboard}>
   <div class="page-heading">
     <div>
-      <h1>Olá, Lucas<span class="greeting-dot">.</span></h1>
+      <h1>Olá, {primeiro_nome(@usuario_atual)}<span class="greeting-dot">.</span></h1>
     </div>
   </div>
 
@@ -108,96 +108,14 @@
         aria-hidden="true"
       ><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
     </div>
-    <div class="rooms-grid">
-      <article class="room-card sala-lobby">
-        <div class="room-card-top">
-          <span class="icon-tile large peach"><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></svg></span><span class="badge neutral">No lobby</span>
-        </div>
-        <h3>Leitura &amp; café</h3>
-        <p class="room-subject">Leitura</p>
-        <div class="room-config">
-          <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>45 / 10 min</span><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg>2 ciclos</span>
-        </div>
-        <div class="room-card-footer">
-          <div class="avatar-stack">
-            <span class="avatar small green">LG</span><span class="avatar small peach">OB</span><span class="avatar small purple">MD</span><span>3 pessoas</span>
-          </div>
-          <a
-            class="icon-btn room-arrow"
-            href={~p"/salas/LC2W8M"}
-            aria-label="Abrir Leitura &amp; café"
-          ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
-        </div>
-      </article>
-      <article class="room-card sala-lobby">
-        <div class="room-card-top">
-          <span class="icon-tile large purple"><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18" /></svg></span><span class="badge neutral">No lobby</span>
-        </div>
-        <h3>Estruturas de Dados</h3>
-        <p class="room-subject">Computação</p>
-        <div class="room-config">
-          <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>50 / 10 min</span><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg>3 ciclos</span>
-        </div>
-        <div class="room-card-footer">
-          <div class="avatar-stack">
-            <span class="avatar small green">LG</span><span class="avatar small peach">OB</span><span class="avatar small purple">MD</span><span>3 pessoas</span>
-          </div>
-          <a
-            class="icon-btn room-arrow"
-            href={~p"/salas/ED5B9T"}
-            aria-label="Abrir Estruturas de Dados"
-          ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
-        </div>
-      </article>
-      <article class="room-card sala-lobby">
-        <div class="room-card-top">
-          <span class="icon-tile large green"><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
-            cx="12"
-            cy="12"
-            r="1"
-          /></svg></span><span class="badge neutral">No lobby</span>
-        </div>
-        <h3>Revisão de Cálculo II</h3>
-        <p class="room-subject">Matemática</p>
-        <div class="room-config">
-          <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>25 / 5 min</span><span><svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          ><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg>4 ciclos</span>
-        </div>
-        <div class="room-card-footer">
-          <div class="avatar-stack">
-            <span class="avatar small green">LG</span><span class="avatar small peach">OB</span><span class="avatar small purple">MD</span><span>3 pessoas</span>
-          </div>
-          <a
-            class="icon-btn room-arrow"
-            href={~p"/salas/NX4K7Q"}
-            aria-label="Abrir Revisão de Cálculo II"
-          ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" /></svg></a>
-        </div>
-      </article>
+    <div class="rooms-grid" id="salas-recentes">
+      <%= for sala <- @salas do %>
+        <SalaHTML.sala sala={sala} situacao={SalaHTML.situacao(sala)} />
+      <% end %>
     </div>
+    <%= if @salas == [] do %>
+      <p class="muted">As salas que você criar ou em que estudar aparecem aqui.</p>
+    <% end %>
   </section>
 
   <div class="dashboard-bottom">

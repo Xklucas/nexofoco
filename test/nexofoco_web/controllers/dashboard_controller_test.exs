@@ -20,6 +20,30 @@ defmodule NexoFocoWeb.DashboardControllerTest do
       assert html =~ ~s(class="nav-item active" href="/dashboard")
     end
 
+    test "cumprimenta a pessoa pelo primeiro nome", %{conn: conn} do
+      pagina = conn |> get(~p"/dashboard") |> html_response(200) |> LazyHTML.from_document()
+
+      assert pagina |> LazyHTML.query(".page-heading h1") |> LazyHTML.text() == "Olá, Ana."
+    end
+
+    test "mostra as três salas mais recentes da pessoa", %{conn: conn, ana: ana} do
+      [mais_antiga | recentes] =
+        for numero <- 1..4, do: sala_fixture(nome: "Sala #{numero}", anfitriao: ana)
+
+      pagina = conn |> get(~p"/dashboard") |> html_response(200) |> LazyHTML.from_document()
+      cartoes = LazyHTML.query(pagina, "#salas-recentes .room-card")
+      links = cartoes |> LazyHTML.query("a.room-arrow") |> LazyHTML.attribute("href")
+
+      assert Enum.sort(links) == Enum.sort(for sala <- recentes, do: "/salas/#{sala.codigo}")
+      refute "/salas/#{mais_antiga.codigo}" in links
+    end
+
+    test "sem salas, avisa que elas aparecem ali", %{conn: conn} do
+      html = conn |> get(~p"/dashboard") |> html_response(200)
+
+      assert html =~ "As salas que você criar ou em que estudar aparecem aqui."
+    end
+
     test "o formulário Entrar com código envia POST /entrar", %{conn: conn} do
       html = conn |> get(~p"/dashboard") |> html_response(200)
 
