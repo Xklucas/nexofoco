@@ -14,8 +14,9 @@ alias NexoFoco.Sessoes
 alias NexoFoco.Sessoes.Sessao
 
 # ---- Usuários ----
-# O cadastro de verdade (com o changeset da A1) ainda não existe, então o struct
-# vai direto para o banco, com o hash da senha feito aqui.
+# O struct vai direto para o banco, com o hash da senha feito aqui, para as contas
+# de exemplo terem e-mails e cores fixos. No site, o cadastro passa pelo changeset
+# de NexoFoco.Contas.
 
 usuario = fn nome, email, cor ->
   Repo.get_by(Usuario, email: email) ||
