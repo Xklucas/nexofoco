@@ -57,48 +57,7 @@
     </section>
   </div>
 
-  <div class="stats-grid">
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Foco nesta semana</span><span class="icon-tile green"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span>
-      </div><strong class="stat-value">11h 20min</strong>
-    </article>
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Sessões</span><span class="icon-tile purple"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><path d="M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></svg></span>
-      </div><strong class="stat-value">9</strong>
-    </article>
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Metas concluídas</span><span class="icon-tile peach"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
-          cx="12"
-          cy="12"
-          r="1"
-        /></svg></span>
-      </div><strong class="stat-value">15<small> / 18</small></strong>
-    </article>
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Taxa de conclusão</span><span class="icon-tile yellow"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><path d="M12 3c0 5-5 5-5 9a5 5 0 0 0 10 0c0-2-1-3-2-4 0 3-2 3-2 3s1-5-1-8Z" /></svg></span>
-      </div><strong class="stat-value">83<small>%</small></strong>
-    </article>
-  </div>
+  <EstatisticaHTML.cartoes totais={@totais} metas={@metas} dias={@foco_por_dia} />
 
   <section>
     <div class="section-heading">
@@ -138,43 +97,7 @@
       <div class="section-heading">
         <h2>Foco na semana</h2><span class="badge neutral">Últimos 7 dias</span>
       </div>
-      <div class="weekly-chart">
-        <div class="chart-column">
-          <span class="chart-amount">1h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 60%"></div>
-          </div><span>seg</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">2h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 100%"></div>
-          </div><span>ter</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">1h 40min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 67%"></div>
-          </div><span>qua</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">1h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 60%"></div>
-          </div><span>qui</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">2h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 100%"></div>
-          </div><span>sex</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">1h 40min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 67%"></div>
-          </div><span>sáb</span>
-        </div>
-        <div class="chart-column today">
-          <span class="chart-amount">—</span><div class="bar-track">
-            <div class="chart-bar" style="height: 3%"></div>
-          </div><span>dom</span>
-        </div>
-      </div>
+      <EstatisticaHTML.semana dias={@foco_por_dia} />
     </section>
   </div>
 </Layouts.app>

@@ -1,0 +1,11 @@
+<%!-- O gráfico dos últimos 7 dias, nas Estatísticas e no dashboard. Recebe os dias de
+     Sessoes.foco_por_dia/1, de 6 dias atrás até hoje; a coluna de hoje fica destacada. --%>
+<div class="weekly-chart" id="grafico-semana">
+  <%= for {dia, segundos} <- @dias do %>
+    <div class={["chart-column", hoje?(dia) && "today"]}>
+      <span class="chart-amount">{foco_no_dia(segundos)}</span><div class="bar-track">
+        <div class="chart-bar" style={"height: #{altura(segundos, @dias)}%"}></div>
+      </div><span>{dia_da_semana(dia)}</span>
+    </div>
+  <% end %>
+</div>

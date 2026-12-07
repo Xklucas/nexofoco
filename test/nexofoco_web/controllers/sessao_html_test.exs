@@ -41,6 +41,17 @@ defmodule NexoFocoWeb.SessaoHTMLTest do
       assert SessaoHTML.classes_de_periodo(DateTime.add(agora, -10, :day)) == "ultimos-30"
       assert SessaoHTML.classes_de_periodo(DateTime.add(agora, -40, :day)) == ""
     end
+
+    test "o período conta dias do calendário, como o gráfico das estatísticas" do
+      hoje = Date.utc_today()
+      as = fn dias_atras, hora -> DateTime.new!(Date.add(hoje, -dias_atras), hora, "Etc/UTC") end
+
+      assert SessaoHTML.classes_de_periodo(as.(6, ~T[00:00:00])) == "ultimos-30 ultimos-7"
+      # 7 dias atrás já fica fora, mesmo mais tarde que a hora de agora
+      assert SessaoHTML.classes_de_periodo(as.(7, ~T[23:59:59])) == "ultimos-30"
+      assert SessaoHTML.classes_de_periodo(as.(29, ~T[00:00:00])) == "ultimos-30"
+      assert SessaoHTML.classes_de_periodo(as.(30, ~T[23:59:59])) == ""
+    end
   end
 
   describe "textos" do
