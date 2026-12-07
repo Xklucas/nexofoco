@@ -19,9 +19,10 @@ defmodule NexoFocoWeb.SessaoController do
   end
 
   # Pattern matching no 2º argumento: extrai o "id" que veio da URL (/historico/:id).
-  # Se o id não existir, buscar_sessao!/1 levanta Ecto.NoResultsError e o Phoenix responde 404.
+  # Só quem participou vê o resumo: se o id não existir, ou se a pessoa não estava na
+  # sessão, buscar_sessao!/2 levanta Ecto.NoResultsError e o Phoenix responde 404.
   def show(conn, %{"id" => id}) do
-    sessao = Sessoes.buscar_sessao!(id)
+    sessao = Sessoes.buscar_sessao!(conn.assigns.usuario_atual, id)
     render(conn, :show, page_title: "Resumo da sessão", sessao: sessao)
   end
 end

@@ -576,7 +576,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
         assert flash["info"] =~ "Sessão encerrada."
       end
 
-      sessao = Sessoes.buscar_sessao!(id)
+      sessao = Sessoes.buscar_sessao!(ctx.ana, id)
       assert %{motivo: "encerrada", ciclos_planejados: 4, ciclos_concluidos: 0} = sessao
       assert sessao.participantes |> Enum.map(& &1.id) |> Enum.sort() == [ctx.ana.id, ctx.bia.id]
       assert [%{titulo: "Lista 2", concluida: true, usuario_id: bia_id}] = sessao.metas
@@ -598,7 +598,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
         assert flash["info"] =~ "Sessão concluída!"
       end
 
-      assert %{motivo: "concluida", fases_puladas: 1} = Sessoes.buscar_sessao!(id)
+      assert %{motivo: "concluida", fases_puladas: 1} = Sessoes.buscar_sessao!(ctx.bia, id)
     end
 
     test "quem chega no meio da sessão também vai para o resumo e para o histórico", ctx do
@@ -610,7 +610,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
 
       assert {"/historico/" <> _id, _flash} = assert_redirect(view_caio)
       assert [sessao] = Sessoes.listar_sessoes(caio)
-      assert length(Sessoes.buscar_sessao!(sessao.id).participantes) == 3
+      assert length(Sessoes.buscar_sessao!(caio, sessao.id).participantes) == 3
     end
 
     test "só o anfitrião tem o botão de encerrar, e o processo confere", ctx do

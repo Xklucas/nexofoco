@@ -121,7 +121,7 @@ defmodule NexoFoco.SessoesTest do
     end
   end
 
-  describe "buscar_sessao!/1" do
+  describe "buscar_sessao!/2" do
     test "traz a sessão com sala, participantes e metas" do
       sala = sala_fixture(nome: "Estruturas de Dados")
       ana = usuario_fixture(nome: "Ana")
@@ -132,7 +132,7 @@ defmodule NexoFoco.SessoesTest do
           metas: [%{usuario_id: ana.id, titulo: "Revisar grafos", concluida: true}]
         )
 
-      sessao = Sessoes.buscar_sessao!(id)
+      sessao = Sessoes.buscar_sessao!(ana, id)
 
       assert sessao.sala.nome == "Estruturas de Dados"
       assert [%{nome: "Ana"}] = sessao.participantes
@@ -140,7 +140,16 @@ defmodule NexoFoco.SessoesTest do
     end
 
     test "levanta Ecto.NoResultsError para id inexistente" do
-      assert_raise Ecto.NoResultsError, fn -> Sessoes.buscar_sessao!(-1) end
+      ana = usuario_fixture()
+      assert_raise Ecto.NoResultsError, fn -> Sessoes.buscar_sessao!(ana, -1) end
+    end
+
+    test "levanta Ecto.NoResultsError para quem não participou da sessão" do
+      ana = usuario_fixture()
+      caio = usuario_fixture()
+      %{id: id} = sessao_fixture(sala_fixture(), participantes: [ana.id])
+
+      assert_raise Ecto.NoResultsError, fn -> Sessoes.buscar_sessao!(caio, id) end
     end
   end
 

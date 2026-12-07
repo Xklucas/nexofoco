@@ -92,12 +92,18 @@ defmodule NexoFoco.Sessoes do
   end
 
   @doc """
-  Uma sessão pelo id, com a sala, os participantes e as metas (cada uma com o seu
-  dono). Levanta `Ecto.NoResultsError` se não existir, e o Phoenix responde 404.
+  Uma sessão de que `usuario` participou, pelo id, com a sala, os participantes e as
+  metas (cada uma com o seu dono).
+
+  Levanta `Ecto.NoResultsError` se a sessão não existir ou se a pessoa não participou
+  dela, e o Phoenix responde 404. Para quem não estava na sessão, é como se ela não
+  existisse: um 403 contaria que existe uma sessão com esse id.
   """
-  def buscar_sessao!(id) do
-    Sessao
-    |> Repo.get!(id)
+  def buscar_sessao!(%Usuario{} = usuario, id) do
+    usuario
+    |> sessoes_de()
+    |> where([s], s.id == ^id)
+    |> Repo.one!()
     |> Repo.preload([:sala, :participantes, metas: :usuario])
   end
 
