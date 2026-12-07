@@ -329,7 +329,8 @@
           aria-hidden="true"
         ><path d="m5 5 10 7-10 7Zm14 0v14"/></svg>Pular fase</button>
       </div>
-      <button class="text-link end-session" id="botao-encerrar"><svg
+      <%!-- Só o anfitrião encerra. O botão abre a janela de confirmação (sala.js). --%>
+      <button :if={@anfitriao?} class="text-link end-session" id="botao-encerrar"><svg
         class="icon"
         viewBox="0 0 24 24"
         aria-hidden="true"
@@ -442,25 +443,25 @@
       </div>
     </div>
 
-    <%!-- Ao confirmar, este formulário vai para /resumo, uma ponte que por enquanto só
-         leva ao histórico. Gravar o resultado e levar todos ao resumo vem com a C5 (#18). --%>
-    <div class="modal escondido" id="modal-encerrar" phx-update="ignore">
-      <form class="modal-box" id="form-resumo" action={~p"/resumo"} method="get">
+    <%!-- Ao confirmar, o processo da sala grava o resultado, e todas as abas vão para o
+         resumo da sessão gravada (SalaLive.handle_info) --%>
+    <div :if={@anfitriao?} class="modal escondido" id="modal-encerrar" phx-update="ignore">
+      <div class="modal-box">
         <div class="modal-header">
           <h2 id="titulo-encerrar">Encerrar a sessão do grupo?</h2><button
-            type="button"
             class="icon-btn fechar-modal"
             aria-label="Fechar"
           ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button>
         </div>
         <p id="texto-encerrar">O progresso será salvo no histórico de todos.</p>
         <div class="modal-actions">
-          <button type="button" class="btn btn-outline fechar-modal">Voltar</button><button
-            type="submit"
-            class="btn btn-danger"
+          <button class="btn btn-outline fechar-modal">Voltar</button><button
+            class="btn btn-danger fechar-modal"
+            id="confirmar-encerrar"
+            phx-click="encerrar"
           >Encerrar e salvar</button>
         </div>
-      </form>
+      </div>
     </div>
 
     <div class="modal escondido" id="modal-sair" phx-update="ignore">

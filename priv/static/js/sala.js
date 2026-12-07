@@ -54,27 +54,25 @@ window.addEventListener("phx:atividade", function (event) {
 
 // Parte 3 - Pular fase e encerrar
 //
-// "Pular fase" só abre a janela. O botão "Avançar fase" de lá manda o comando para o
-// servidor (phx-click="pular") e fecha a janela (classe fechar-modal, do comum.js).
+// "Pular fase" e "Encerrar sessão" só abrem a janela. O botão de confirmar de lá
+// manda o comando para o servidor (phx-click="pular" ou "encerrar") e fecha a janela
+// (classe fechar-modal, do comum.js). No fim da sessão, quem leva todos ao resumo é
+// o servidor.
 
 const janelaPular = document.querySelector("#modal-pular");
-const janelaEncerrar = document.querySelector("#modal-encerrar");
 
 document.querySelector("#botao-pular").addEventListener("click", function () {
     abrirJanela(janelaPular);
 });
 
-document.querySelector("#botao-encerrar").addEventListener("click", function () {
-    abrirJanela(janelaEncerrar);
-});
+// Só o anfitrião encerra: para os outros, o botão e a janela não vêm na página
+const botaoEncerrar = document.querySelector("#botao-encerrar");
 
-// Quando todos os ciclos terminam, a janela de encerrar aparece sozinha para todos,
-// com outro título
-window.addEventListener("phx:sessao_concluida", function () {
-    document.querySelector("#titulo-encerrar").textContent = "Sessão concluída!";
-    document.querySelector("#texto-encerrar").textContent = "Todos os ciclos terminaram. Salve o resultado no histórico do grupo.";
-    abrirJanela(janelaEncerrar);
-});
+if (botaoEncerrar) {
+    botaoEncerrar.addEventListener("click", function () {
+        abrirJanela(document.querySelector("#modal-encerrar"));
+    });
+}
 
 // Parte 4 - Sair da sala
 

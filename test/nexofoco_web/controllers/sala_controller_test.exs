@@ -71,6 +71,17 @@ defmodule NexoFocoWeb.SalaControllerTest do
 
       assert LazyHTML.text(badge) == "Em sessão"
     end
+
+    # O processo da sala para no fim de cada sessão: o que fica é a sessão gravada
+    test "a sala com sessão gravada e sem processo aberto aparece em Concluída", ctx do
+      sala = sala_fixture(anfitriao: ctx.ana)
+      sessao_fixture(sala, participantes: [ctx.ana.id])
+
+      pagina = ctx.conn |> get(~p"/salas") |> html_response(200) |> LazyHTML.from_document()
+      badge = LazyHTML.query(pagina, "#lista-salas .room-card.sala-concluida .badge")
+
+      assert LazyHTML.text(badge) == "Concluída"
+    end
   end
 
   describe "GET /salas/nova" do

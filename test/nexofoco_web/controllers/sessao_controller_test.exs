@@ -97,12 +97,4 @@ defmodule NexoFocoWeb.SessaoControllerTest do
       assert_error_sent 404, fn -> get(conn, ~p"/historico/-1") end
     end
   end
-
-  describe "GET /resumo (ponte)" do
-    test "leva o formulário de encerrar da sala para o histórico", %{conn: conn} do
-      conn = get(conn, ~p"/resumo?nome=Revisão&motivo=encerrada")
-
-      assert redirected_to(conn) == ~p"/historico"
-    end
-  end
 end

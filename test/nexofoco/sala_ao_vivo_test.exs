@@ -1,6 +1,10 @@
 defmodule NexoFoco.SalaAoVivoTest do
-  # O processo da sala não usa o banco: estes testes rodam sem o PostgreSQL.
+  # Estes testes rodam sem o PostgreSQL: no fim da sessão, a sala grava o resultado
+  # com gravar_no_teste/0, no lugar de NexoFoco.Sessoes.registrar_sessao/2. A gravação
+  # de verdade é testada em sessoes_test.exs e, com a sala, em sala_live_test.exs.
   use ExUnit.Case, async: true
+
+  import ExUnit.CaptureLog
 
   alias NexoFoco.SalaAoVivo
   alias NexoFoco.Salas.Sala
@@ -12,10 +16,14 @@ defmodule NexoFoco.SalaAoVivoTest do
   # Tempo máximo para esperar um aviso da sala
   @espera 1_000
 
-  # O anfitrião das salas de teste e duas participantes (os usuario_id)
+  # O anfitrião das salas de teste e três participantes (os usuario_id)
   @anfitriao 1
   @bia 2
   @caio 3
+  @dani 4
+
+  # O id da sessão "gravada" por gravar_no_teste/0
+  @sessao_id 42
 
   defp sala(attrs) do
     struct!(
@@ -37,11 +45,30 @@ defmodule NexoFoco.SalaAoVivoTest do
 
   # Inicia a sala sob o supervisor do teste, já inscrito nos avisos dela, e devolve o
   # código. Cada teste usa um código novo, então os testes não veem as salas uns dos outros.
-  defp iniciar_sala(attrs \\ %{}) do
+  # `opcoes` vão para o processo, como `gravar:`.
+  defp iniciar_sala(attrs \\ %{}, opcoes \\ []) do
     sala = sala(attrs)
     :ok = SalaAoVivo.inscrever(sala.codigo)
-    start_supervised!({SalaAoVivo, sala: sala, ms_por_minuto: @ms_por_minuto})
+
+    opcoes =
+      Keyword.merge(
+        [sala: sala, ms_por_minuto: @ms_por_minuto, gravar: gravar_no_teste()],
+        opcoes
+      )
+
+    start_supervised!({SalaAoVivo, opcoes})
     sala.codigo
+  end
+
+  # Grava sem o banco: manda o que a sala gravaria para o teste e devolve uma sessão
+  # com o id @sessao_id
+  defp gravar_no_teste do
+    teste = self()
+
+    fn sala, resultado ->
+      send(teste, {:gravou, sala, resultado})
+      {:ok, %{id: @sessao_id}}
+    end
   end
 
   # Abre a sala pelo DynamicSupervisor da aplicação, como o site faz, e a fecha no fim
@@ -135,10 +162,11 @@ defmodule NexoFoco.SalaAoVivoTest do
     test "os outros comandos só valem depois de começar" do
       codigo = iniciar_sala()
 
-      for comando <- [:pausar, :retomar, :pular, :encerrar] do
+      for comando <- [:pausar, :retomar, :pular] do
         assert apply(SalaAoVivo, comando, [codigo]) == {:error, :nao_esta_em_andamento}
       end
 
+      assert SalaAoVivo.encerrar(codigo, @anfitriao) == {:error, :nao_esta_em_andamento}
       refute_received {:sala_ao_vivo, _, _}
     end
   end
@@ -303,17 +331,6 @@ defmodule NexoFoco.SalaAoVivoTest do
       assert SalaAoVivo.marcar_meta(codigo, @bia, meta.id, true) == :ok
       assert SalaAoVivo.remover_meta(codigo, @bia, meta.id) == {:error, :ja_comecou}
     end
-
-    test "depois que a sessão termina, as metas não mudam mais" do
-      codigo = iniciar_sala(foco_min: 5)
-      {:ok, meta} = SalaAoVivo.adicionar_meta(codigo, @bia, "Resumo")
-      :ok = comecar(codigo)
-      :ok = SalaAoVivo.encerrar(codigo)
-
-      assert SalaAoVivo.adicionar_meta(codigo, @bia, "Outra") == {:error, :sessao_terminou}
-      assert SalaAoVivo.marcar_meta(codigo, @bia, meta.id, true) == {:error, :sessao_terminou}
-      assert SalaAoVivo.remover_meta(codigo, @bia, meta.id) == {:error, :ja_comecou}
-    end
   end
 
   describe "trocas de fase pelo horário" do
@@ -460,22 +477,147 @@ defmodule NexoFoco.SalaAoVivoTest do
     end
   end
 
-  describe "encerrar/1" do
+  describe "encerrar/2" do
     test "encerra no meio do foco, guarda o foco feito e para o relógio" do
       codigo = iniciar_sala(foco_min: 5)
       :ok = comecar(codigo)
       assert_receive {:sala_ao_vivo, :comecou, _}
 
-      assert SalaAoVivo.encerrar(codigo) == :ok
+      assert SalaAoVivo.encerrar(codigo, @anfitriao) == :ok
       assert_receive {:sala_ao_vivo, :encerrou, estado}
 
       assert %{fase: :encerrada, ciclos_concluidos: 0, fase_fim: nil} = estado
       assert %DateTime{} = estado.encerrada_em
       assert estado.foco_segundos in 0..300
 
-      # O aviso de fim do foco, que estava agendado, não troca mais nada
+      # O aviso de fim do foco, que estava agendado, não chega: a sala parou
       refute_receive {:sala_ao_vivo, _, _}, 400
-      assert SalaAoVivo.pular(codigo) == {:error, :nao_esta_em_andamento}
+    end
+
+    test "só o anfitrião encerra" do
+      codigo = iniciar_sala(foco_min: 5)
+      :ok = comecar(codigo)
+
+      assert SalaAoVivo.encerrar(codigo, @bia) == {:error, :so_o_anfitriao}
+
+      assert %SalaAoVivo{fase: :foco} = SalaAoVivo.estado(codigo)
+      refute_received {:gravou, _, _}
+    end
+  end
+
+  describe "fim da sessão" do
+    test "grava o resultado, avisa com o id da sessão gravada e para o processo" do
+      codigo = iniciar_sala(foco_min: 5)
+      pid = SalaAoVivo.buscar(codigo)
+      ref = Process.monitor(pid)
+      :ok = comecar(codigo)
+      {:ok, meta} = SalaAoVivo.adicionar_meta(codigo, @anfitriao, "Lista 3")
+      :ok = SalaAoVivo.marcar_meta(codigo, @anfitriao, meta.id, true)
+
+      :ok = SalaAoVivo.encerrar(codigo, @anfitriao)
+
+      assert_receive {:gravou, %Sala{codigo: ^codigo}, resultado}
+      assert_receive {:sala_ao_vivo, :encerrou, %{sessao_id: @sessao_id} = estado}
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+      assert resultado == %{
+               iniciada_em: estado.iniciada_em,
+               encerrada_em: estado.encerrada_em,
+               motivo: "encerrada",
+               ciclos_concluidos: 0,
+               fases_puladas: 0,
+               foco_segundos: estado.foco_segundos,
+               participantes: [@anfitriao],
+               metas: [%{usuario_id: @anfitriao, titulo: "Lista 3", concluida: true}]
+             }
+    end
+
+    test "o fim do tempo do último foco também grava, como concluída" do
+      codigo = iniciar_sala(foco_min: 1, ciclos: 1)
+      pid = SalaAoVivo.buscar(codigo)
+      ref = Process.monitor(pid)
+      :ok = comecar(codigo)
+
+      assert_receive {:sala_ao_vivo, :fase_mudou, %{fase: :concluida, sessao_id: @sessao_id}},
+                     @espera
+
+      assert_receive {:gravou, _sala, resultado}
+      assert %{motivo: "concluida", ciclos_concluidos: 1, foco_segundos: 60} = resultado
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+    end
+
+    test "pular o último foco também grava, como concluída" do
+      codigo = iniciar_sala(foco_min: 5, ciclos: 1)
+      :ok = comecar(codigo)
+
+      :ok = SalaAoVivo.pular(codigo)
+
+      assert_receive {:gravou, _sala, %{motivo: "concluida", fases_puladas: 1}}
+      assert_receive {:sala_ao_vivo, :pulou, %{sessao_id: @sessao_id}}
+    end
+
+    test "participam quem estava no começo e quem chegou depois, com as metas dessas pessoas" do
+      codigo = iniciar_sala(foco_min: 5)
+
+      # No lobby: a Bia e o Caio escrevem metas, e o Caio sai antes do começo.
+      # Participar no lobby não conta: quem participa é decidido no começo.
+      {:ok, _} = SalaAoVivo.adicionar_meta(codigo, @bia, "Resumo")
+      {:ok, _} = SalaAoVivo.adicionar_meta(codigo, @caio, "Fichamento")
+      :ok = SalaAoVivo.participar(codigo, @caio)
+      :ok = SalaAoVivo.marcar_pronto(codigo, @anfitriao, true)
+      :ok = SalaAoVivo.marcar_pronto(codigo, @bia, true)
+      :ok = SalaAoVivo.comecar(codigo, @anfitriao, [@bia])
+
+      # A Dani chega com a sessão em andamento
+      :ok = SalaAoVivo.participar(codigo, @dani)
+      {:ok, _} = SalaAoVivo.adicionar_meta(codigo, @dani, "Exercícios")
+      :ok = SalaAoVivo.encerrar(codigo, @anfitriao)
+
+      assert_receive {:gravou, _sala, resultado}
+      assert Enum.sort(resultado.participantes) == [@anfitriao, @bia, @dani]
+
+      assert Enum.map(resultado.metas, &{&1.usuario_id, &1.titulo}) ==
+               [{@bia, "Resumo"}, {@dani, "Exercícios"}]
+    end
+
+    test "se não der para gravar, avisa sem o id e para mesmo assim" do
+      falhas = [
+        fn _sala, _resultado -> {:error, :sem_banco} end,
+        fn _sala, _resultado -> raise "o banco caiu" end
+      ]
+
+      for gravar <- falhas do
+        codigo = iniciar_sala(%{foco_min: 5}, gravar: gravar)
+        pid = SalaAoVivo.buscar(codigo)
+        ref = Process.monitor(pid)
+        :ok = comecar(codigo)
+
+        log =
+          capture_log(fn ->
+            :ok = SalaAoVivo.encerrar(codigo, @anfitriao)
+            assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+          end)
+
+        assert log =~ "a sessão não foi gravada"
+        assert_receive {:sala_ao_vivo, :encerrou, %{fase: :encerrada, sessao_id: nil}}
+      end
+    end
+
+    test "depois do fim, a sala está fechada e abre de novo no lobby" do
+      codigo = iniciar_sala(foco_min: 5)
+      pid = SalaAoVivo.buscar(codigo)
+      ref = Process.monitor(pid)
+      :ok = comecar(codigo)
+      :ok = SalaAoVivo.encerrar(codigo, @anfitriao)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+      assert SalaAoVivo.estado(codigo) == nil
+      assert SalaAoVivo.adicionar_meta(codigo, @bia, "Outra") == {:error, :sala_fechada}
+
+      {:ok, novo_pid} = SalaAoVivo.abrir(sala(codigo: codigo))
+      fechar_no_fim(novo_pid)
+
+      assert %SalaAoVivo{fase: :lobby, metas: [], sessao_id: nil} = SalaAoVivo.estado(codigo)
     end
   end
 

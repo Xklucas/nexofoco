@@ -27,11 +27,24 @@ defmodule NexoFoco.SalaAoVivo do
       :lobby → :foco → :intervalo → :foco → ... → foco do último ciclo → :concluida
 
   O foco do último ciclo não tem intervalo depois: quando acaba, a sessão fica
-  `:concluida`. Com a sessão em andamento (`:foco` ou `:intervalo`), `encerrar/1`
+  `:concluida`. Com a sessão em andamento (`:foco` ou `:intervalo`), `encerrar/2`
   leva a `:encerrada`. A pausa não é uma fase: o relógio para e `pausada_em` diz
   desde quando.
 
   A fase troca sozinha no horário de `fase_fim`, com `Process.send_after/3`.
+
+  ## Fim da sessão
+
+  Quando a sessão termina, concluída ou encerrada pelo anfitrião (`encerrar/2`), o
+  processo grava o resultado com `NexoFoco.Sessoes.registrar_sessao/2`, avisa todo
+  mundo com o id da sessão gravada (`sessao_id`) e para. Quem gravar é o processo,
+  e não as abas, porque só ele sabe quando a sessão acaba: o tempo do último foco
+  pode acabar sem ninguém clicar em nada, ou com todos de abas fechadas. Depois de
+  parar, a sala abre de novo no lobby, pronta para outra sessão.
+
+  Entram no histórico os participantes: quem estava na sala no começo (os
+  `presentes` de `comecar/3`) e quem chegou depois, com a sessão em andamento
+  (`participar/2`). As metas gravadas são as dessas pessoas.
 
   ## Avisos
 
@@ -48,11 +61,16 @@ defmodule NexoFoco.SalaAoVivo do
     * `:encerrou` - o anfitrião encerrou antes do fim
 
   Quem quer saber se a sessão terminou olha `fase` (`:concluida` ou `:encerrada`),
-  porque pular o foco do último ciclo e o fim do tempo dele também a concluem.
+  porque pular o foco do último ciclo e o fim do tempo dele também a concluem. Esse
+  é o último aviso da sala: ele já traz o `sessao_id` (ou `nil`, se não deu para
+  gravar), e o processo para logo depois.
   """
   use GenServer
 
+  require Logger
+
   alias NexoFoco.Salas.Sala
+  alias NexoFoco.Sessoes
 
   @registry NexoFoco.SalaAoVivo.Registry
   @supervisor NexoFoco.SalaAoVivo.Supervisor
@@ -90,10 +108,15 @@ defmodule NexoFoco.SalaAoVivo do
       `NexoFoco.Sessoes.registrar_sessao/2` mais um `id`:
       `%{id, usuario_id, titulo, concluida}`. O `id` vem de `proximo_id_meta` e só
       vale dentro da sala.
+    * `participantes` - os `usuario_id` de quem participa da sessão, que vão para o
+      histórico. Fica vazio até o começo.
     * `iniciada_em`, `encerrada_em`, `ciclos_concluidos`, `fases_puladas` e
       `foco_segundos` - os números do resumo da sessão
-    * `ms_por_minuto` e `alarme` - uso interno: quantos milissegundos dura um minuto
-      da sala (60 000, menos nos testes) e a referência do aviso de fim de fase
+    * `sessao_id` - o id da sessão gravada no fim, ou `nil` antes disso (e se não deu
+      para gravar)
+    * `ms_por_minuto`, `alarme` e `gravar` - uso interno: quantos milissegundos dura
+      um minuto da sala (60 000, menos nos testes), a referência do aviso de fim de
+      fase e a função que grava o resultado (veja `start_link/1`)
   """
   @type t :: %__MODULE__{
           sala: %Sala{},
@@ -105,13 +128,16 @@ defmodule NexoFoco.SalaAoVivo do
           prontos: MapSet.t(integer()),
           metas: [meta()],
           proximo_id_meta: pos_integer(),
+          participantes: MapSet.t(integer()),
           iniciada_em: DateTime.t() | nil,
           encerrada_em: DateTime.t() | nil,
           ciclos_concluidos: non_neg_integer(),
           fases_puladas: non_neg_integer(),
           foco_segundos: non_neg_integer(),
+          sessao_id: pos_integer() | nil,
           ms_por_minuto: pos_integer(),
-          alarme: reference() | nil
+          alarme: reference() | nil,
+          gravar: (%Sala{}, map() -> {:ok, %{id: pos_integer()}} | {:error, term()})
         }
 
   defstruct sala: nil,
@@ -123,13 +149,16 @@ defmodule NexoFoco.SalaAoVivo do
             prontos: MapSet.new(),
             metas: [],
             proximo_id_meta: 1,
+            participantes: MapSet.new(),
             iniciada_em: nil,
             encerrada_em: nil,
             ciclos_concluidos: 0,
             fases_puladas: 0,
             foco_segundos: 0,
+            sessao_id: nil,
             ms_por_minuto: 60_000,
-            alarme: nil
+            alarme: nil,
+            gravar: &Sessoes.registrar_sessao/2
 
   ## Abrir e achar a sala
 
@@ -176,7 +205,7 @@ defmodule NexoFoco.SalaAoVivo do
   Cada pessoa tem até #{@metas_max} metas.
 
   Devolve `{:ok, meta}` ou `{:error, motivo}`, com o `motivo` `:titulo_vazio`,
-  `:titulo_longo`, `:metas_demais`, `:sessao_terminou` ou `:sala_fechada`.
+  `:titulo_longo`, `:metas_demais` ou `:sala_fechada`.
   """
   def adicionar_meta(codigo, usuario_id, titulo) when is_binary(titulo) do
     chamar(codigo, {:adicionar_meta, usuario_id, titulo})
@@ -187,7 +216,7 @@ defmodule NexoFoco.SalaAoVivo do
   sessão em andamento, e só para a dona da meta.
 
   Devolve `:ok` ou `{:error, motivo}`, com o `motivo` `:meta_nao_encontrada` (também
-  quando a meta é de outra pessoa), `:sessao_terminou` ou `:sala_fechada`.
+  quando a meta é de outra pessoa) ou `:sala_fechada`.
   """
   def marcar_meta(codigo, usuario_id, meta_id, concluida?) when is_boolean(concluida?) do
     chamar(codigo, {:marcar_meta, usuario_id, meta_id, concluida?})
@@ -210,7 +239,7 @@ defmodule NexoFoco.SalaAoVivo do
 
   Só o anfitrião da sala começa, e só quando ele e todos os `presentes` (os
   `usuario_id` de quem está na sala agora) marcaram "Estou pronto". Veja
-  `todos_prontos?/2`.
+  `todos_prontos?/2`. O anfitrião e os presentes são os primeiros participantes.
 
   Devolve `:ok` ou `{:error, motivo}`, com o `motivo` `:so_o_anfitriao`,
   `:faltam_prontos`, `:ja_comecou` ou `:sala_fechada`.
@@ -220,9 +249,19 @@ defmodule NexoFoco.SalaAoVivo do
   end
 
   @doc """
+  Conta a pessoa entre os participantes da sessão em andamento, para ela ir para o
+  histórico mesmo tendo chegado depois do começo. A `NexoFocoWeb.SalaLive` chama ao
+  conectar.
+
+  Fora da sessão em andamento, não muda nada: no lobby, os participantes ainda vão
+  ser decididos por `comecar/3`. Devolve `:ok` ou `{:error, :sala_fechada}`.
+  """
+  def participar(codigo, usuario_id), do: chamar(codigo, {:participar, usuario_id})
+
+  @doc """
   Para o relógio. Pausar uma sala já pausada não muda nada e também devolve `:ok`.
 
-  Os comandos `pausar/1`, `retomar/1`, `pular/2` e `encerrar/1` só valem com a
+  Os comandos `pausar/1`, `retomar/1`, `pular/2` e `encerrar/2` só valem com a
   sessão em andamento. Fora dela, devolvem `{:error, :nao_esta_em_andamento}`, e,
   com a sala fechada, `{:error, :sala_fechada}`.
   """
@@ -248,9 +287,11 @@ defmodule NexoFoco.SalaAoVivo do
   def pular(codigo, opcoes \\ []), do: chamar(codigo, {:pular, Keyword.get(opcoes, :de)})
 
   @doc """
-  Encerra a sessão antes do fim: a fase vira `:encerrada` e o relógio para.
+  Encerra a sessão antes do fim: a fase vira `:encerrada`, o resultado é gravado e o
+  processo para (veja "Fim da sessão" acima). Só o anfitrião encerra; para os
+  outros, devolve `{:error, :so_o_anfitriao}`.
   """
-  def encerrar(codigo), do: chamar(codigo, :encerrar)
+  def encerrar(codigo, usuario_id), do: chamar(codigo, {:encerrar, usuario_id})
 
   ## Avisos e contas do relógio
 
@@ -308,6 +349,9 @@ defmodule NexoFoco.SalaAoVivo do
     * `:sala` - a `%Sala{}` (obrigatória)
     * `:ms_por_minuto` - quantos milissegundos dura um minuto da sala (padrão:
       60 000). Os testes usam um valor pequeno para as fases acabarem rápido.
+    * `:gravar` - a função que grava o resultado no fim da sessão (padrão:
+      `&NexoFoco.Sessoes.registrar_sessao/2`). Os testes do processo trocam por uma
+      que não usa o banco.
   """
   def start_link(opcoes) do
     sala = Keyword.fetch!(opcoes, :sala)
@@ -334,7 +378,8 @@ defmodule NexoFoco.SalaAoVivo do
   def init(opcoes) do
     estado = %__MODULE__{
       sala: Keyword.fetch!(opcoes, :sala),
-      ms_por_minuto: Keyword.get(opcoes, :ms_por_minuto, 60_000)
+      ms_por_minuto: Keyword.get(opcoes, :ms_por_minuto, 60_000),
+      gravar: Keyword.get(opcoes, :gravar, &Sessoes.registrar_sessao/2)
     }
 
     {:ok, estado}
@@ -355,10 +400,8 @@ defmodule NexoFoco.SalaAoVivo do
   def handle_call({:marcar_pronto, _usuario_id, _pronto?}, _from, estado),
     do: {:reply, {:error, :ja_comecou}, estado}
 
-  def handle_call({:adicionar_meta, _usuario_id, _titulo}, _from, %{fase: fase} = estado)
-      when fase in @terminada,
-      do: {:reply, {:error, :sessao_terminou}, estado}
-
+  # As metas valem no lobby e na sessão em andamento. Não há cláusula para a sessão
+  # terminada: o processo para no mesmo passo em que ela termina.
   def handle_call({:adicionar_meta, usuario_id, titulo}, _from, estado) do
     with {:ok, titulo} <- validar_titulo(titulo),
          :ok <- cabe_mais_uma_meta(estado, usuario_id) do
@@ -378,14 +421,6 @@ defmodule NexoFoco.SalaAoVivo do
       erro -> {:reply, erro, estado}
     end
   end
-
-  def handle_call(
-        {:marcar_meta, _usuario_id, _meta_id, _concluida?},
-        _from,
-        %{fase: fase} = estado
-      )
-      when fase in @terminada,
-      do: {:reply, {:error, :sessao_terminou}, estado}
 
   def handle_call({:marcar_meta, usuario_id, meta_id, concluida?}, _from, estado) do
     case buscar_meta(estado, usuario_id, meta_id) do
@@ -429,7 +464,7 @@ defmodule NexoFoco.SalaAoVivo do
       true ->
         agora = DateTime.utc_now()
 
-        %{estado | iniciada_em: agora}
+        %{estado | iniciada_em: agora, participantes: MapSet.new([usuario_id | presentes])}
         |> entrar_na_fase(:foco, agora, agora)
         |> responder(:comecou)
     end
@@ -437,6 +472,14 @@ defmodule NexoFoco.SalaAoVivo do
 
   def handle_call({:comecar, _usuario_id, _presentes}, _from, estado),
     do: {:reply, {:error, :ja_comecou}, estado}
+
+  # Ninguém vê os participantes na tela, então entrar nessa lista não avisa ninguém
+  def handle_call({:participar, usuario_id}, _from, %{fase: fase} = estado)
+      when fase in @em_andamento do
+    {:reply, :ok, %{estado | participantes: MapSet.put(estado.participantes, usuario_id)}}
+  end
+
+  def handle_call({:participar, _usuario_id}, _from, estado), do: {:reply, :ok, estado}
 
   def handle_call(_comando, _from, %{fase: fase} = estado) when fase not in @em_andamento do
     {:reply, {:error, :nao_esta_em_andamento}, estado}
@@ -477,13 +520,17 @@ defmodule NexoFoco.SalaAoVivo do
     end
   end
 
-  def handle_call(:encerrar, _from, estado) do
-    agora = DateTime.utc_now()
+  def handle_call({:encerrar, usuario_id}, _from, estado) do
+    if usuario_id == estado.sala.anfitriao_id do
+      agora = DateTime.utc_now()
 
-    estado
-    |> contar_foco(agora)
-    |> terminar(:encerrada, agora)
-    |> responder(:encerrou)
+      estado
+      |> contar_foco(agora)
+      |> terminar(:encerrada, agora)
+      |> responder(:encerrou)
+    else
+      {:reply, {:error, :so_o_anfitriao}, estado}
+    end
   end
 
   # O aviso de fim de fase só vale se for o último agendado (o `alarme` do estado).
@@ -497,9 +544,10 @@ defmodule NexoFoco.SalaAoVivo do
       estado
       |> contar_ciclo()
       |> avancar(estado.fase_fim, DateTime.utc_now())
+      |> gravar_se_terminou()
       |> avisar(:fase_mudou)
 
-    {:noreply, estado}
+    if terminada?(estado), do: {:stop, :normal, estado}, else: {:noreply, estado}
   end
 
   def handle_info({:fim_da_fase, _alarme_antigo}, estado), do: {:noreply, estado}
@@ -603,10 +651,62 @@ defmodule NexoFoco.SalaAoVivo do
   # é só dividir por 1000; nos testes, as contas dão os mesmos segundos.
   defp segundos(estado, ms), do: div(ms * 60, estado.ms_por_minuto)
 
+  ## Fim da sessão
+
+  defp terminada?(estado), do: estado.fase in @terminada
+
+  # Grava o resultado antes do último aviso, para ele já levar o id da sessão gravada.
+  # Se não der para gravar, o aviso vai sem id, e as abas mostram que deu errado, em
+  # vez de ficarem esperando um processo que caiu.
+  defp gravar_se_terminou(estado) do
+    if terminada?(estado), do: gravar(estado), else: estado
+  end
+
+  defp gravar(estado) do
+    case estado.gravar.(estado.sala, resultado(estado)) do
+      {:ok, sessao} ->
+        %{estado | sessao_id: sessao.id}
+
+      {:error, motivo} ->
+        Logger.error("Sala #{estado.sala.codigo}: a sessão não foi gravada: #{inspect(motivo)}")
+        estado
+    end
+  rescue
+    erro ->
+      Logger.error(
+        "Sala #{estado.sala.codigo}: a sessão não foi gravada: " <>
+          Exception.message(erro)
+      )
+
+      estado
+  end
+
+  # O resultado no formato de NexoFoco.Sessoes.registrar_sessao/2. As metas de quem
+  # escreveu no lobby e saiu antes do começo ficam de fora, como a pessoa.
+  defp resultado(estado) do
+    %{
+      iniciada_em: estado.iniciada_em,
+      encerrada_em: estado.encerrada_em,
+      motivo: Atom.to_string(estado.fase),
+      ciclos_concluidos: estado.ciclos_concluidos,
+      fases_puladas: estado.fases_puladas,
+      foco_segundos: estado.foco_segundos,
+      participantes: MapSet.to_list(estado.participantes),
+      metas:
+        for meta <- estado.metas, MapSet.member?(estado.participantes, meta.usuario_id) do
+          Map.take(meta, [:usuario_id, :titulo, :concluida])
+        end
+    }
+  end
+
   ## Respostas e avisos
 
+  # Responde ao comando e avisa todo mundo. Se o comando terminou a sessão, grava o
+  # resultado e para o processo depois de responder.
   defp responder(estado, evento) do
-    {:reply, :ok, avisar(estado, evento)}
+    estado = estado |> gravar_se_terminou() |> avisar(evento)
+
+    if terminada?(estado), do: {:stop, :normal, :ok, estado}, else: {:reply, :ok, estado}
   end
 
   # Um comando que não muda nada (marcar de novo o que já estava marcado) responde
@@ -624,10 +724,12 @@ defmodule NexoFoco.SalaAoVivo do
     estado
   end
 
+  # `:noproc`: a sala não está aberta. `:normal`: ela parou no fim da sessão enquanto o
+  # pedido esperava na fila.
   defp chamar(codigo, mensagem) do
     GenServer.call(via(codigo), mensagem)
   catch
-    :exit, {:noproc, _} -> {:error, :sala_fechada}
+    :exit, {motivo, _} when motivo in [:noproc, :normal] -> {:error, :sala_fechada}
   end
 
   defp via(codigo), do: {:via, Registry, {@registry, codigo}}

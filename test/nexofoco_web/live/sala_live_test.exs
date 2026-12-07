@@ -6,6 +6,7 @@ defmodule NexoFocoWeb.SalaLiveTest do
   import NexoFoco.SalasFixtures
 
   alias NexoFoco.SalaAoVivo
+  alias NexoFoco.Sessoes
   alias NexoFocoWeb.Presence
   alias Phoenix.Socket.Broadcast
 
@@ -187,10 +188,18 @@ defmodule NexoFocoWeb.SalaLiveTest do
   # Uma pessoa clica em "Estou pronto" (ou em "Pronto", para desmarcar)
   defp clicar_pronto(view), do: view |> element("#botao-pronto") |> render_click()
 
+  # No fim da sessão, o processo da sala grava o resultado no banco. Ele roda fora do
+  # teste (no DynamicSupervisor da aplicação), então precisa da permissão do teste para
+  # usar a conexão dele com o banco, que desfaz tudo no fim do teste.
+  defp permitir_banco(sala) do
+    Ecto.Adapters.SQL.Sandbox.allow(NexoFoco.Repo, self(), SalaAoVivo.buscar(sala.codigo))
+  end
+
   # Ana (a anfitriã) e Bia abrem a sala, as duas ficam prontas, e a Ana começa
   defp comecar_sessao(ctx, sala \\ nil) do
     sala = sala || ctx.sala
     view_ana = abrir_aba(ctx.ana, sala)
+    permitir_banco(sala)
     view_bia = abrir_aba(ctx.bia, sala)
     clicar_pronto(view_ana)
     clicar_pronto(view_bia)
@@ -297,7 +306,9 @@ defmodule NexoFocoWeb.SalaLiveTest do
       clicar_pronto(view_ana)
       clicar_pronto(view_bia)
 
-      assert render_click(view_bia, "comecar", %{}) =~ "Só o anfitrião pode começar a sessão."
+      assert render_click(view_bia, "comecar", %{}) =~
+               "Só o anfitrião pode começar ou encerrar a sessão."
+
       assert %SalaAoVivo{fase: :lobby} = SalaAoVivo.estado(ctx.sala.codigo)
     end
 
@@ -536,28 +547,86 @@ defmodule NexoFocoWeb.SalaLiveTest do
       end
     end
 
-    test "a sessão concluída mostra o fim para todos", ctx do
+    test "fora da sessão, os comandos do relógio mostram um aviso", ctx do
+      view = abrir_aba(ctx.ana, ctx.sala)
+
+      assert render_click(view, "pausar", %{}) =~ "A sessão não está em andamento."
+    end
+  end
+
+  describe "fim da sessão" do
+    test "o anfitrião encerra: a sessão é gravada e todos vão para o resumo dela", ctx do
+      {view_ana, view_bia} = comecar_sessao(ctx)
+      adicionar_meta(view_bia, "Lista 2", "#form-meta-ao-vivo")
+      [meta] = SalaAoVivo.estado(ctx.sala.codigo).metas
+      view_bia |> element("#meta-ao-vivo-#{meta.id} input[type=checkbox]") |> render_click()
+      pid = SalaAoVivo.buscar(ctx.sala.codigo)
+      ref = Process.monitor(pid)
+
+      view_ana |> element("#confirmar-encerrar") |> render_click()
+
+      # O processo da sala para: quem entrar agora começa outra sessão, no lobby
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+      [%{id: id}] = Sessoes.listar_sessoes(ctx.ana)
+      caminho = ~p"/historico/#{id}"
+
+      for view <- [view_ana, view_bia] do
+        assert {^caminho, flash} = assert_redirect(view)
+        assert flash["info"] =~ "Sessão encerrada."
+      end
+
+      sessao = Sessoes.buscar_sessao!(id)
+      assert %{motivo: "encerrada", ciclos_planejados: 4, ciclos_concluidos: 0} = sessao
+      assert sessao.participantes |> Enum.map(& &1.id) |> Enum.sort() == [ctx.ana.id, ctx.bia.id]
+      assert [%{titulo: "Lista 2", concluida: true, usuario_id: bia_id}] = sessao.metas
+      assert bia_id == ctx.bia.id
+    end
+
+    test "o fim do último ciclo grava a sessão e leva todos ao resumo", ctx do
       sala = sala_fixture(ciclos: 1, anfitriao: ctx.ana)
       on_exit(fn -> fechar_sala(sala.codigo) end)
       {view_ana, view_bia} = comecar_sessao(ctx, sala)
 
       view_ana |> element("#confirmar-pular") |> render_click()
 
+      [%{id: id}] = Sessoes.listar_sessoes(ctx.bia)
+
       for view <- [view_ana, view_bia] do
-        assert has_element?(view, "#texto-fase", "Concluída")
-        assert has_element?(view, "#controles.escondido")
-        assert has_element?(view, "#bolinhas-ciclos span.complete")
-        assert atributo(view, "#contagem", "data-restante") == "0"
-        assert_push_event(view, "atividade", %{texto: "Ciclos concluídos."})
-        # O sala.js abre a janela de fim com este aviso
-        assert_push_event(view, "sessao_concluida", %{})
+        assert {caminho, flash} = assert_redirect(view)
+        assert caminho == ~p"/historico/#{id}"
+        assert flash["info"] =~ "Sessão concluída!"
       end
+
+      assert %{motivo: "concluida", fases_puladas: 1} = Sessoes.buscar_sessao!(id)
     end
 
-    test "fora da sessão, os comandos do relógio mostram um aviso", ctx do
-      view = abrir_aba(ctx.ana, ctx.sala)
+    test "quem chega no meio da sessão também vai para o resumo e para o histórico", ctx do
+      {view_ana, _view_bia} = comecar_sessao(ctx)
+      caio = usuario_fixture(nome: "Caio Reis")
+      view_caio = abrir_aba(caio, ctx.sala)
 
-      assert render_click(view, "pausar", %{}) =~ "A sessão não está em andamento."
+      view_ana |> element("#confirmar-encerrar") |> render_click()
+
+      assert {"/historico/" <> _id, _flash} = assert_redirect(view_caio)
+      assert [sessao] = Sessoes.listar_sessoes(caio)
+      assert length(Sessoes.buscar_sessao!(sessao.id).participantes) == 3
+    end
+
+    test "só o anfitrião tem o botão de encerrar, e o processo confere", ctx do
+      {view_ana, view_bia} = comecar_sessao(ctx)
+
+      assert has_element?(view_ana, "#botao-encerrar")
+      assert has_element?(view_ana, "#modal-encerrar")
+      refute has_element?(view_bia, "#botao-encerrar")
+      refute has_element?(view_bia, "#modal-encerrar")
+
+      # O evento mandado sem o botão, como se alguém o forçasse
+      assert render_click(view_bia, "encerrar", %{}) =~
+               "Só o anfitrião pode começar ou encerrar a sessão."
+
+      assert %SalaAoVivo{fase: :foco} = SalaAoVivo.estado(ctx.sala.codigo)
+      assert Sessoes.listar_sessoes(ctx.ana) == []
     end
   end
 

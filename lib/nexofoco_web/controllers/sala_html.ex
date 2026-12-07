@@ -36,18 +36,30 @@ defmodule NexoFocoWeb.SalaHTML do
   # ---- Cartão da sala ----
 
   @doc """
-  Em que pé a sala está agora, lido do processo da sala ao vivo (`NexoFoco.SalaAoVivo`):
-  a classe que o filtro do `salas.js` procura no cartão e o texto do selo.
+  Em que pé a sala está agora: a classe que o filtro do `salas.js` procura no cartão
+  e o texto do selo.
 
-  Sem o processo aberto, ninguém começou uma sessão: quem entrar cai no lobby.
+    * "Em sessão" - o processo da sala ao vivo (`NexoFoco.SalaAoVivo`) está com a
+      sessão em andamento
+    * "Concluída" - o processo não está aberto e a sala já tem sessão gravada. O
+      processo para no fim de cada sessão, então é assim que uma sala fica depois
+      de uma sessão.
+    * "No lobby" - o resto: o processo está no lobby, ou a sala nunca teve sessão.
+      Quem entrar cai no lobby.
+
+  As sessões vêm carregadas de `NexoFoco.Salas.listar_salas/1`.
   """
-  def situacao(%Sala{codigo: codigo}) do
-    estado = SalaAoVivo.estado(codigo)
+  def situacao(%Sala{codigo: codigo, sessoes: sessoes}) do
+    case SalaAoVivo.estado(codigo) do
+      nil ->
+        if match?([_ | _], sessoes),
+          do: %{classe: "sala-concluida", texto: "Concluída"},
+          else: %{classe: "sala-lobby", texto: "No lobby"}
 
-    cond do
-      estado == nil or estado.fase == :lobby -> %{classe: "sala-lobby", texto: "No lobby"}
-      SalaAoVivo.em_andamento?(estado) -> %{classe: "sala-ao-vivo", texto: "Em sessão"}
-      true -> %{classe: "sala-concluida", texto: "Concluída"}
+      estado ->
+        if SalaAoVivo.em_andamento?(estado),
+          do: %{classe: "sala-ao-vivo", texto: "Em sessão"},
+          else: %{classe: "sala-lobby", texto: "No lobby"}
     end
   end
 

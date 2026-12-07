@@ -23,9 +23,16 @@ defmodule NexoFocoWeb.SalaLive do
   tempo do processo ao montar, recarregar a página ou reconectar volta ao tempo
   certo.
 
+  ## Fim da sessão
+
+  Quando a sessão termina, pelo fim do último ciclo ou porque o anfitrião encerrou,
+  o processo da sala grava o resultado e manda o último aviso, com o id da sessão
+  gravada. Cada aba que recebe esse aviso vai para o resumo (`/historico/:id`), então
+  todos chegam ao mesmo resumo, sem ninguém precisar clicar.
+
   O `sala.js` cuida do quadro "Atividade" e das janelas. A LiveView avisa o script
-  com `push_event`: `atividade` (um acontecimento para o quadro), `sessao_concluida`
-  (abre a janela de fim) e `meta_adicionada` (limpa o campo da meta).
+  com `push_event`: `atividade` (um acontecimento para o quadro) e `meta_adicionada`
+  (limpa o campo da meta).
   """
   use NexoFocoWeb, :live_view
 
@@ -54,7 +61,7 @@ defmodule NexoFocoWeb.SalaLive do
             # Inscreve antes de entrar, para não perder quem chegar nesse meio-tempo
             Presence.inscrever(sala.codigo)
             Presence.entrar(sala.codigo, eu)
-            entrar_na_sala_ao_vivo(sala)
+            entrar_na_sala_ao_vivo(sala, eu)
           else
             SalaAoVivo.estado(sala.codigo) || %SalaAoVivo{sala: sala}
           end
@@ -71,21 +78,17 @@ defmodule NexoFocoWeb.SalaLive do
           |> listar_presentes()
           |> assign_estado(estado)
 
-        # Quem abre a sala depois do fim também vê a janela de fim
-        socket =
-          if connected?(socket) and estado.fase == :concluida,
-            do: push_event(socket, "sessao_concluida", %{}),
-            else: socket
-
         {:ok, socket}
     end
   end
 
   # Abre o processo da sala (ou acha o que já está aberto) e lê o estado. A inscrição
-  # vem antes da leitura, para nenhum aviso cair entre as duas.
-  defp entrar_na_sala_ao_vivo(sala) do
+  # vem antes da leitura, para nenhum aviso cair entre as duas. Quem chega com a
+  # sessão em andamento entra nos participantes, para ir para o histórico dela.
+  defp entrar_na_sala_ao_vivo(sala, eu) do
     {:ok, _pid} = SalaAoVivo.abrir(sala)
     SalaAoVivo.inscrever(sala.codigo)
+    SalaAoVivo.participar(sala.codigo, eu.id)
     SalaAoVivo.estado(sala.codigo) || %SalaAoVivo{sala: sala}
   end
 
@@ -128,6 +131,14 @@ defmodule NexoFocoWeb.SalaLive do
     sala.codigo
     |> SalaAoVivo.pular(de: {estado.fase, estado.ciclo})
     |> responder(socket)
+  end
+
+  # Só o anfitrião tem o botão, e o processo confere de novo. O resumo chega pelo
+  # último aviso da sala (handle_info), para todas as abas ao mesmo tempo.
+  def handle_event("encerrar", _params, socket) do
+    %{sala: sala, usuario_atual: eu} = socket.assigns
+
+    sala.codigo |> SalaAoVivo.encerrar(eu.id) |> responder(socket)
   end
 
   def handle_event("adicionar_meta", %{"meta" => %{"titulo" => titulo}}, socket) do
@@ -181,7 +192,7 @@ defmodule NexoFocoWeb.SalaLive do
   defp mensagem(:titulo_longo), do: "A meta pode ter até 150 caracteres."
   defp mensagem(:metas_demais), do: "Você chegou ao limite de 20 metas."
   defp mensagem(:meta_nao_encontrada), do: "Essa meta não está mais na sala."
-  defp mensagem(:so_o_anfitriao), do: "Só o anfitrião pode começar a sessão."
+  defp mensagem(:so_o_anfitriao), do: "Só o anfitrião pode começar ou encerrar a sessão."
 
   defp mensagem(:faltam_prontos),
     do: "Ainda tem gente se preparando. A sessão começa quando todos estiverem prontos."
@@ -189,7 +200,6 @@ defmodule NexoFocoWeb.SalaLive do
   defp mensagem(:nao_esta_em_andamento), do: "A sessão não está em andamento."
   defp mensagem(:outra_fase), do: "A fase já tinha mudado. Confira o relógio."
   defp mensagem(:ja_comecou), do: "A sessão já começou."
-  defp mensagem(:sessao_terminou), do: "A sessão já terminou."
   defp mensagem(:sala_fechada), do: "A sala foi fechada. Recarregue a página para abrir de novo."
 
   ## Avisos
@@ -199,6 +209,13 @@ defmodule NexoFocoWeb.SalaLive do
   @impl true
   def handle_info(%Broadcast{event: "presence_diff"}, socket) do
     {:noreply, listar_presentes(socket)}
+  end
+
+  # O último aviso da sala: a sessão terminou, e o processo já gravou o resultado e
+  # parou. Todo mundo vai para o resumo da sessão gravada.
+  def handle_info({:sala_ao_vivo, _evento, %SalaAoVivo{fase: fase} = estado}, socket)
+      when fase in [:concluida, :encerrada] do
+    {:noreply, ir_para_o_resumo(socket, estado)}
   end
 
   # O processo da sala mudou: redesenha com o estado novo
@@ -212,8 +229,24 @@ defmodule NexoFocoWeb.SalaLive do
     {:noreply, socket}
   end
 
-  # O que aconteceu com o relógio vai para o quadro "Atividade" de todos. Quando a
-  # sessão é concluída, todos veem a janela de fim.
+  # O resumo fica numa página comum (SessaoController), fora da LiveView: por isso
+  # redirect, e não push_navigate
+  defp ir_para_o_resumo(socket, %{sessao_id: nil}) do
+    socket
+    |> put_flash(:error, "Não foi possível salvar o resultado desta sessão.")
+    |> redirect(to: ~p"/historico")
+  end
+
+  defp ir_para_o_resumo(socket, estado) do
+    socket
+    |> put_flash(:info, texto_do_fim(estado.fase))
+    |> redirect(to: ~p"/historico/#{estado.sessao_id}")
+  end
+
+  defp texto_do_fim(:concluida), do: "Sessão concluída! O resultado está no histórico de todos."
+  defp texto_do_fim(:encerrada), do: "Sessão encerrada. O resultado está no histórico de todos."
+
+  # O que aconteceu com o relógio vai para o quadro "Atividade" de todos
   defp avisar_relogio(socket, evento, estado) do
     textos =
       case evento do
@@ -222,20 +255,14 @@ defmodule NexoFocoWeb.SalaLive do
         :retomou -> ["Relógio retomado."]
         :pulou -> ["Fase pulada.", texto_da_troca(estado)]
         :fase_mudou -> [texto_da_troca(estado)]
-        :encerrou -> ["Sessão encerrada."]
         _outro -> []
       end
 
-    socket = Enum.reduce(textos, socket, &avisar_atividade(&2, &1, estado))
-
-    if evento in [:pulou, :fase_mudou] and estado.fase == :concluida,
-      do: push_event(socket, "sessao_concluida", %{}),
-      else: socket
+    Enum.reduce(textos, socket, &avisar_atividade(&2, &1, estado))
   end
 
   defp texto_da_troca(%{fase: :intervalo}), do: "Intervalo iniciado."
   defp texto_da_troca(%{fase: :foco, ciclo: ciclo}), do: "Ciclo #{ciclo} iniciado."
-  defp texto_da_troca(%{fase: :concluida}), do: "Ciclos concluídos."
 
   defp avisar_atividade(socket, texto, estado) do
     push_event(socket, "atividade", %{texto: texto, momento: momento_da_sessao(estado)})
