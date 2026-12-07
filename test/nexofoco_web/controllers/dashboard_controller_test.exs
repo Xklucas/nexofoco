@@ -101,5 +101,39 @@ defmodule NexoFocoWeb.DashboardControllerTest do
 
       assert html =~ "Suas sessões de estudo aparecem aqui quando terminarem."
     end
+
+    test "os cartões e o gráfico da semana vêm das sessões da pessoa", %{conn: conn, ana: ana} do
+      sala = sala_fixture()
+      hoje = Date.utc_today()
+
+      for {dias_atras, minutos, feita?} <- [{0, 50, true}, {3, 100, false}, {10, 75, true}] do
+        inicio = DateTime.new!(Date.add(hoje, -dias_atras), ~T[00:00:00], "Etc/UTC")
+
+        sessao_fixture(sala,
+          participantes: [ana.id],
+          iniciada_em: inicio,
+          encerrada_em: DateTime.add(inicio, minutos, :minute),
+          foco_segundos: minutos * 60,
+          metas: [%{usuario_id: ana.id, titulo: "Resolver exercícios", concluida: feita?}]
+        )
+      end
+
+      pagina = conn |> get(~p"/dashboard") |> html_response(200) |> LazyHTML.from_document()
+
+      texto = fn seletor ->
+        pagina |> LazyHTML.query(seletor) |> LazyHTML.text() |> String.trim()
+      end
+
+      # A sessão de 10 dias atrás conta nas sessões e nas metas, mas não na semana
+      assert texto.("#foco-na-semana") == "2h 30min"
+      assert texto.("#total-de-sessoes") == "3"
+      assert texto.("#metas-concluidas") == "2 / 3"
+      assert texto.("#taxa-de-conclusao") == "67%"
+
+      valores =
+        pagina |> LazyHTML.query("#grafico-semana .chart-amount") |> Enum.map(&LazyHTML.text/1)
+
+      assert valores == ["—", "—", "—", "1h 40min", "—", "—", "50 min"]
+    end
   end
 end

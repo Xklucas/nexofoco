@@ -8,120 +8,41 @@
 
   <div class="total-focus-banner">
     <span class="icon-tile green"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3S3 3 3 14a7 7 0 0 0 12 4c5-5 5-15 5-15ZM4 21 15 10" /></svg></span><div>
-      <span>Tempo total de foco</span><strong>17h 00min</strong>
+      <span>Tempo total de foco</span><strong id="tempo-total">{tempo(@totais.foco_segundos)}</strong>
     </div>
   </div>
 
-  <div class="stats-grid">
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Foco nesta semana</span><span class="icon-tile green"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span>
-      </div><strong class="stat-value">11h 20min</strong>
-    </article>
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Sessões</span><span class="icon-tile purple"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><path d="M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></svg></span>
-      </div><strong class="stat-value">9</strong>
-    </article>
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Metas concluídas</span><span class="icon-tile peach"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
-          cx="12"
-          cy="12"
-          r="1"
-        /></svg></span>
-      </div><strong class="stat-value">15<small> / 18</small></strong>
-    </article>
-    <article class="stat-card">
-      <div class="stat-label">
-        <span>Taxa de conclusão</span><span class="icon-tile yellow"><svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        ><path d="M12 3c0 5-5 5-5 9a5 5 0 0 0 10 0c0-2-1-3-2-4 0 3-2 3-2 3s1-5-1-8Z" /></svg></span>
-      </div><strong class="stat-value">83<small>%</small></strong>
-    </article>
-  </div>
+  <.cartoes totais={@totais} metas={@metas} dias={@foco_por_dia} />
 
   <div class="dashboard-bottom">
     <section class="panel week-panel">
       <div class="section-heading">
         <h2>Últimos 7 dias</h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 16v-4m5 4V7m5 9v-6" /></svg>
       </div>
-      <div class="weekly-chart">
-        <div class="chart-column">
-          <span class="chart-amount">1h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 60%"></div>
-          </div><span>seg</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">2h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 100%"></div>
-          </div><span>ter</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">1h 40min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 67%"></div>
-          </div><span>qua</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">1h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 60%"></div>
-          </div><span>qui</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">2h 30min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 100%"></div>
-          </div><span>sex</span>
-        </div>
-        <div class="chart-column">
-          <span class="chart-amount">1h 40min</span><div class="bar-track">
-            <div class="chart-bar" style="height: 67%"></div>
-          </div><span>sáb</span>
-        </div>
-        <div class="chart-column today">
-          <span class="chart-amount">—</span><div class="bar-track">
-            <div class="chart-bar" style="height: 3%"></div>
-          </div><span>dom</span>
-        </div>
-      </div>
+      <.semana dias={@foco_por_dia} />
     </section>
-    <section class="panel">
+    <section class="panel" id="foco-por-tema">
       <div class="section-heading">
         <h2>Foco por tema</h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></svg>
       </div>
-      <%!-- A largura de cada barra é a parte daquele tema no tempo total de foco (17h) --%>
-      <div class="subject-stat">
-        <div><span><i class="dot green"></i>Computação</span><strong>7h 30min</strong></div><div class="progress-track">
-          <div style="width: 44%"></div>
+      <%!-- A largura de cada barra é a parte daquele tema no tempo total de foco --%>
+      <%= for {{tema, segundos}, posicao} <- Enum.with_index(@foco_por_tema) do %>
+        <div class="subject-stat">
+          <div>
+            <span><i class={"dot #{cor(posicao)}"}></i>{tema}</span>
+            <strong>{tempo(segundos)}</strong>
+          </div><div class="progress-track">
+            <div style={"width: #{porcentagem(segundos, @totais.foco_segundos)}%"}></div>
+          </div>
         </div>
-      </div>
-      <div class="subject-stat">
-        <div><span><i class="dot purple"></i>Matemática</span><strong>5h 00min</strong></div><div class="progress-track">
-          <div style="width: 29%"></div>
-        </div>
-      </div>
-      <div class="subject-stat">
-        <div><span><i class="dot peach"></i>Leitura</span><strong>4h 30min</strong></div><div class="progress-track">
-          <div style="width: 26%"></div>
-        </div>
-      </div>
+      <% end %>
+      <%= if @foco_por_tema == [] do %>
+        <p class="muted">O foco de cada tema aparece aqui quando você terminar uma sessão.</p>
+      <% end %>
     </section>
   </div>
 
-  <section class="panel">
+  <section class="panel" id="foco-por-sala">
     <div class="section-heading">
       <h2>Foco por sala</h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87" /><circle
         cx="9"
@@ -129,26 +50,18 @@
         r="4"
       /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
     </div>
-    <div class="subject-stat">
-      <div>
-        <span><i class="dot green"></i>Estruturas de Dados</span><strong>7h 30min · 3 sessões</strong>
-      </div><div class="progress-track">
-        <div style="width: 44%"></div>
+    <%= for {{sala, segundos, quantidade}, posicao} <- Enum.with_index(@foco_por_sala) do %>
+      <div class="subject-stat">
+        <div>
+          <span><i class={"dot #{cor(posicao)}"}></i>{sala.nome}</span>
+          <strong>{tempo(segundos)} · {sessoes(quantidade)}</strong>
+        </div><div class="progress-track">
+          <div style={"width: #{porcentagem(segundos, @totais.foco_segundos)}%"}></div>
+        </div>
       </div>
-    </div>
-    <div class="subject-stat">
-      <div>
-        <span><i class="dot purple"></i>Revisão de Cálculo II</span><strong>5h 00min · 3 sessões</strong>
-      </div><div class="progress-track">
-        <div style="width: 29%"></div>
-      </div>
-    </div>
-    <div class="subject-stat">
-      <div>
-        <span><i class="dot peach"></i>Leitura &amp; café</span><strong>4h 30min · 3 sessões</strong>
-      </div><div class="progress-track">
-        <div style="width: 26%"></div>
-      </div>
-    </div>
+    <% end %>
+    <%= if @foco_por_sala == [] do %>
+      <p class="muted">O foco de cada sala aparece aqui quando você terminar uma sessão.</p>
+    <% end %>
   </section>
 </Layouts.app>
