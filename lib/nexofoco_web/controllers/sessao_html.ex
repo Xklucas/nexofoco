@@ -33,9 +33,12 @@ defmodule NexoFocoWeb.SessaoHTML do
   @doc """
   Classes que o filtro de período do `historico.js` procura em cada linha:
   `ultimos-7` e `ultimos-30`.
+
+  Conta dias do calendário (em UTC), como o gráfico das estatísticas: "últimos 7
+  dias" são hoje e os 6 dias antes, seja qual for a hora.
   """
   def classes_de_periodo(data) do
-    dias = DateTime.diff(DateTime.utc_now(), data, :day)
+    dias = Date.diff(Date.utc_today(), DateTime.to_date(data))
 
     cond do
       dias < 7 -> "ultimos-30 ultimos-7"
