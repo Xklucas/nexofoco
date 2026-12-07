@@ -6,8 +6,11 @@ defmodule NexoFocoWeb.DashboardHTML do
 
   alias NexoFoco.Contas.Usuario
 
-  # Os cartões de sala e as sessões recentes são os mesmos de Minhas salas e do
-  # histórico: <SalaHTML.sala ... /> e <SessaoHTML.sessao ... />
+  # Os cartões de sala, as sessões recentes, os cartões de estatística e o gráfico
+  # da semana são os mesmos de Minhas salas, do histórico e das Estatísticas:
+  # <SalaHTML.sala ... />, <SessaoHTML.sessao ... />, <EstatisticaHTML.cartoes ... />
+  # e <EstatisticaHTML.semana ... />
+  alias NexoFocoWeb.EstatisticaHTML
   alias NexoFocoWeb.SalaHTML
   alias NexoFocoWeb.SessaoHTML
 

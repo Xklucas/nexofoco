@@ -14,10 +14,14 @@ defmodule NexoFocoWeb.DashboardController do
     salas = usuario |> Salas.listar_salas() |> Enum.take(3)
     sessoes_recentes = usuario |> Sessoes.listar_sessoes() |> Enum.take(3)
 
+    # Os cartões e o gráfico "Foco na semana" são os mesmos das Estatísticas
     render(conn, :index,
       page_title: "Visão geral",
       salas: salas,
-      sessoes_recentes: sessoes_recentes
+      sessoes_recentes: sessoes_recentes,
+      totais: Sessoes.totais(usuario),
+      metas: Sessoes.contar_metas(usuario),
+      foco_por_dia: Sessoes.foco_por_dia(usuario)
     )
   end
 end

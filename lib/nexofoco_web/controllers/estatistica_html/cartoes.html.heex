@@ -1,0 +1,53 @@
+<%!-- Os quatro cartões de estatística, nas Estatísticas e no dashboard. Recebe os totais
+     (Sessoes.totais/1), as metas (Sessoes.contar_metas/1) e os dias (Sessoes.foco_por_dia/1):
+     o foco na semana é a soma das barras do gráfico dos últimos 7 dias. --%>
+<div class="stats-grid" id="cartoes-estatisticas">
+  <article class="stat-card">
+    <div class="stat-label">
+      <span>Foco nesta semana</span><span class="icon-tile green"><svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      ><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span>
+    </div><strong class="stat-value" id="foco-na-semana">{tempo(foco_na_semana(@dias))}</strong>
+  </article>
+  <article class="stat-card">
+    <div class="stat-label">
+      <span>Sessões</span><span class="icon-tile purple"><svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      ><path d="M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></svg></span>
+    </div><strong class="stat-value" id="total-de-sessoes">{@totais.sessoes}</strong>
+  </article>
+  <article class="stat-card">
+    <div class="stat-label">
+      <span>Metas concluídas</span><span class="icon-tile peach"><svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      ><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
+        cx="12"
+        cy="12"
+        r="1"
+      /></svg></span>
+    </div><strong class="stat-value" id="metas-concluidas">{@metas.concluidas}<small> / {@metas.total}</small></strong>
+  </article>
+  <article class="stat-card">
+    <div class="stat-label">
+      <span>Taxa de conclusão</span><span class="icon-tile yellow"><svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      ><path d="M12 3c0 5-5 5-5 9a5 5 0 0 0 10 0c0-2-1-3-2-4 0 3-2 3-2 3s1-5-1-8Z" /></svg></span>
+    </div><strong class="stat-value" id="taxa-de-conclusao">
+      <%!-- Sem nenhuma meta não há taxa: fica um traço --%>
+      <%= case taxa_de_conclusao(@metas) do %>
+        <% nil -> %>
+          —
+        <% taxa -> %>
+          {taxa}<small>%</small>
+      <% end %>
+    </strong>
+  </article>
+</div>
