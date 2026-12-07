@@ -54,9 +54,6 @@ defmodule NexoFocoWeb.Router do
     get "/historico/:id", SessaoController, :show
     get "/estatisticas", EstatisticaController, :index
 
-    # Ponte para o formulário de encerrar da sala, que ainda envia GET /resumo; sai com a C5 (#18)
-    get "/resumo", SessaoController, :ponte
-
     # Frente C · Sala ao vivo
     # O pipeline :exigir_login protege a primeira carga (HTTP), e o on_mount protege
     # a conexão da LiveView, que não passa pelo pipeline.

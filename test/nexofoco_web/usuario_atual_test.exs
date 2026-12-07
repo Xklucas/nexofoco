@@ -20,7 +20,6 @@ defmodule NexoFocoWeb.UsuarioAtualTest do
             ~p"/historico",
             ~p"/historico/1",
             ~p"/estatisticas",
-            ~p"/resumo",
             ~p"/salas/NX4K7Q"
           ] do
         assert conn |> get(path) |> redirected_to() == ~p"/"

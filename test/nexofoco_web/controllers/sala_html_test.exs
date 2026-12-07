@@ -83,9 +83,18 @@ defmodule NexoFocoWeb.SalaHTMLTest do
       assert SalaHTML.situacao(sala()) == %{classe: "sala-lobby", texto: "No lobby"}
     end
 
+    test "sem o processo aberto, a sala que já teve sessão está concluída" do
+      sala = sala(sessoes: [sessao_com([])])
+      assert SalaHTML.situacao(sala) == %{classe: "sala-concluida", texto: "Concluída"}
+    end
+
     test "acompanha a fase do processo da sala ao vivo" do
-      sala = sala()
-      start_supervised!({SalaAoVivo, sala: sala})
+      sala = sala(sessoes: [sessao_com([])])
+      # No fim, a sala "grava" sem o banco, como em sala_ao_vivo_test.exs
+      gravar = fn _sala, _resultado -> {:ok, %Sessao{id: 1}} end
+      pid = start_supervised!({SalaAoVivo, sala: sala, gravar: gravar})
+
+      # Com o processo no lobby, a sala está no lobby, mesmo já tendo tido sessão
       assert SalaHTML.situacao(sala) == %{classe: "sala-lobby", texto: "No lobby"}
 
       # Só a anfitriã está na sala: basta ela estar pronta para começar
@@ -93,7 +102,10 @@ defmodule NexoFocoWeb.SalaHTMLTest do
       :ok = SalaAoVivo.comecar(sala.codigo, sala.anfitriao_id, [])
       assert SalaHTML.situacao(sala) == %{classe: "sala-ao-vivo", texto: "Em sessão"}
 
-      :ok = SalaAoVivo.encerrar(sala.codigo)
+      # No fim da sessão, o processo grava e para
+      ref = Process.monitor(pid)
+      :ok = SalaAoVivo.encerrar(sala.codigo, sala.anfitriao_id)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
       assert SalaHTML.situacao(sala) == %{classe: "sala-concluida", texto: "Concluída"}
     end
   end

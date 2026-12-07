@@ -3,8 +3,8 @@ defmodule NexoFocoWeb.SessaoController do
   Sessões de estudo já encerradas:
 
     * `index` - Histórico (`/historico`)
-    * `show`  - Resumo de uma sessão (`/historico/:id`)
-    * `ponte` - Leva o formulário de encerrar da sala (`GET /resumo`) para o histórico
+    * `show`  - Resumo de uma sessão (`/historico/:id`). No fim de uma sessão, a sala
+      leva todos os participantes para cá.
 
   "Sessão" aqui é a sessão de estudo do grupo, não a sessão de login
   (que fica com o `NexoFocoWeb.AcessoController`).
@@ -23,12 +23,5 @@ defmodule NexoFocoWeb.SessaoController do
   def show(conn, %{"id" => id}) do
     sessao = Sessoes.buscar_sessao!(id)
     render(conn, :show, page_title: "Resumo da sessão", sessao: sessao)
-  end
-
-  # Ponte temporária: o formulário de encerrar da sala ainda envia GET /resumo, com os
-  # resultados na URL, mas o resumo agora vem do banco. Sai com a C5 (#18), que grava
-  # a sessão e leva todos para /historico/:id.
-  def ponte(conn, _params) do
-    redirect(conn, to: ~p"/historico")
   end
 end
