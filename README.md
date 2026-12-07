@@ -152,6 +152,20 @@ O resumo de uma sessão fica em `/historico/:id` e vem do banco. `/resumo` é ou
 
 A linha de uma sessão é um componente, `sessao_html/sessao.html.heex`, usado no histórico e nas sessões recentes do dashboard (`<SessaoHTML.sessao sessao={sessao} usuario={@usuario_atual} />`). As funções que formatam datas, durações e metas ficam em `NexoFocoWeb.SessaoHTML`. Os horários aparecem em UTC, como estão no banco.
 
+As estatísticas (`/estatisticas`) e os cartões e o gráfico "Foco na semana" do dashboard vêm das consultas de `NexoFoco.Sessoes`, que contam só as sessões de que o `@usuario_atual` participou:
+
+| Consulta | Devolve | Onde aparece |
+| --- | --- | --- |
+| `totais/1` | `%{sessoes: 6, foco_segundos: 35100}` | Tempo total de foco e o cartão "Sessões" |
+| `contar_metas/1` | `%{concluidas: 10, total: 12}`, só as metas da pessoa | Cartões "Metas concluídas" e "Taxa de conclusão" |
+| `foco_por_dia/1` | O foco de cada um dos últimos 7 dias, de 6 dias atrás até hoje | Gráfico dos 7 dias e o cartão "Foco nesta semana", que é a soma das barras |
+| `foco_por_tema/1` | `[{"Computação", 18000}, ...]`, do maior foco para o menor | Foco por tema |
+| `foco_por_sala/1` | `[{%Sala{}, 18000, 2}, ...]`, com o foco e as sessões de cada sala | Foco por sala |
+
+Quem participa de uma sessão conta o foco dela inteiro (`foco_segundos`). Cada sessão conta no dia em que começou, e os dias são os do calendário em UTC. O filtro "Últimos 7 dias" do histórico usa a mesma conta, então mostra as mesmas sessões do gráfico. A taxa de conclusão é a parte das metas concluídas; sem metas, o cartão mostra um traço. Os quatro cartões e o gráfico são componentes de `NexoFocoWeb.EstatisticaHTML`, usados nas duas páginas: `<EstatisticaHTML.cartoes totais={@totais} metas={@metas} dias={@foco_por_dia} />` e `<EstatisticaHTML.semana dias={@foco_por_dia} />`.
+
+Com o seed, as três contas veem os mesmos números: 9h 45min de foco total, 6 sessões, 10 de 12 metas (83%) e 5h 45min nos últimos 7 dias. Por tema, são 5h 00min de Computação, 2h 30min de Matemática e 2h 15min de Leitura, com 2 sessões em cada sala. O seed data as sessões a partir do dia em que roda, então os números da semana mudam com o passar dos dias.
+
 No `router.ex`, as rotas ficam em blocos comentados, um por frente do plano. Cada pessoa mexe no seu bloco, para os merges não se atropelarem.
 
 ### Banco de dados
@@ -300,18 +314,19 @@ Para criar dados nos testes, use as fixtures de `test/support/fixtures/`: `usuar
 | --- | --- |
 | `contas_test.exs` | Cadastro, autenticação, consulta de usuários e validações do perfil. |
 | `salas_test.exs` | Criar sala (código sorteado, limites do formulário), buscar pelo código e listar as salas de alguém, com o anfitrião e quem estudou em cada sessão. |
-| `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém e o resumo. |
+| `sessoes_test.exs` | Gravar uma sessão com participantes e metas (tudo ou nada), o histórico de alguém, o resumo e as consultas das estatísticas: totais, metas, foco nos últimos 7 dias (dias do calendário), por tema e por sala, só com as sessões da pessoa. |
 | `sala_ao_vivo_test.exs` | O processo da sala: um por código; o lobby (só o anfitrião começa, e só com todos os presentes prontos; marcar "pronto"; adicionar, marcar e remover metas, só as próprias e com os limites do título); as trocas de fase pelo horário, pausar, retomar, pular (uma fase só, quando dois pedem ao mesmo tempo) e encerrar; e que derrubar uma sala não afeta as outras. Não usa o banco, e um minuto da sala dura 60 ms. |
 | `usuario_atual_test.exs` | Identidade da sessão e redirecionamento nas páginas internas e no `on_mount`. |
 | `acesso_controller_test.exs` | Tela de acesso, cadastro, login e encerramento da sessão. |
-| `dashboard_controller_test.exs` | O menu marca "Visão geral", a saudação usa o primeiro nome, as três salas mais recentes (ou o aviso de que elas aparecem ali), o formulário "Entrar com código" envia `POST /entrar`, e as três sessões mais recentes levam ao resumo. |
+| `dashboard_controller_test.exs` | O menu marca "Visão geral", a saudação usa o primeiro nome, as três salas mais recentes (ou o aviso de que elas aparecem ali), o formulário "Entrar com código" envia `POST /entrar`, as três sessões mais recentes levam ao resumo, e os cartões e o gráfico da semana vêm das sessões da pessoa. |
 | `sala_controller_test.exs` | As telas de salas e o `comum.js` antes do script da página; Minhas salas (o estado vazio, só as salas da pessoa, e a sala com sessão em andamento em "Em sessão"); criar sala (grava com o anfitrião e abre pelo código, ou volta com os erros). |
 | `entrada_controller_test.exs` | Entrar por código: o formulário envia `POST /entrar`, o código certo abre a sala (aceita minúsculas e espaços) e o errado volta com o aviso. |
 | `sala_live_test.exs` | A sala vinda do banco pelo código, com as janelas de confirmação (slot `<:janelas>`); código inexistente e acesso sem login; a presença: quem entra e quem sai aparece para quem está na sala, e a mesma pessoa em duas abas conta uma vez; o lobby em duas abas: "Estou pronto", metas e o começo da sessão aparecem para todos, só o anfitrião começa e ninguém mexe na meta de outra pessoa; o relógio: as duas abas recebem o mesmo fim de fase, pausar e pular valem para todos, a troca pelo horário chega a todos, a sessão concluída e recarregar no meio do foco sem reiniciar; os avisos para o `sala.js`; e as partes que os scripts mudam com `phx-update="ignore"`. |
 | `sala_html_test.exs` | As mensagens de erro do formulário de criar sala, montadas a partir do changeset; a situação da sala pelo processo ao vivo; quem estuda na sala; e o cartão da sala, renderizado sem banco. |
 | `sessao_controller_test.exs` | O histórico só com as sessões da pessoa (ou o estado vazio), o resumo com duração, ciclos, metas e participantes, o 404 de sessão inexistente e a ponte `/resumo`. |
-| `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` e os componentes da linha de sessão e da meta, renderizados sem banco. |
-| `estatistica_controller_test.exs` | O menu marca "Estatísticas", e a página não carrega script próprio. |
+| `sessao_html_test.exs` | As funções de formatação do `SessaoHTML` (o período do histórico em dias do calendário) e os componentes da linha de sessão e da meta, renderizados sem banco. |
+| `estatistica_controller_test.exs` | O menu marca "Estatísticas", a página não carrega script próprio, os números vêm só das sessões da pessoa, e quem não tem sessões vê zeros e os avisos. |
+| `estatistica_html_test.exs` | As contas e os textos do `EstatisticaHTML` (taxa, porcentagens, altura das barras, dias da semana) e os componentes dos cartões e do gráfico, renderizados sem banco. |
 | `configuracao_controller_test.exs` | Exibição e atualização do perfil, confirmação e erros do formulário. |
 | `error_html_test.exs`, `error_json_test.exs` | As páginas de erro, geradas pelo Phoenix. |
 
@@ -334,7 +349,7 @@ O fluxo de duas pessoas precisa da criação de sala no servidor (#9), da entrad
 
 ### O que ainda é simulado
 
-- A sala (`/salas/:codigo`), Minhas salas, a saudação, as salas e as sessões recentes do dashboard, o histórico e o resumo de cada sessão já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. O resto ainda está escrito nos templates: os cartões de estatística e o gráfico "Foco na semana" do dashboard, a página de estatísticas e o número ao lado de "Minhas salas" no menu. O banco já tem esses dados; falta cada página buscá-los.
+- A sala (`/salas/:codigo`), Minhas salas, a saudação, as salas e as sessões recentes do dashboard, o histórico e o resumo de cada sessão já vêm do banco, criar sala grava no banco e entrar por código procura a sala no banco. As estatísticas, no dashboard e em `/estatisticas`, também. Só o número ao lado de "Minhas salas" no menu ainda está escrito no template.
 - O selo de cada sala em Minhas salas segue o processo da sala ao vivo. Até a C5 (#18), o processo não termina no fim da sessão, então a sala fica "Concluída" até o servidor reiniciar.
 - O botão **Entrar** da tela de acesso ainda não funciona, porque faz um POST que só existirá na etapa de autenticação. Use **Explorar demonstração**.
 - Na sala, os participantes, as metas, o "Estou pronto", o começo da sessão e o relógio já são reais e iguais para todos. "Encerrar sessão" ainda só leva quem clicou ao histórico, sem gravar nada, e os resultados não são gravados no fim da sessão (C5, #18).
