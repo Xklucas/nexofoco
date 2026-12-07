@@ -21,7 +21,13 @@ defmodule NexoFocoWeb.Layouts do
   próprias da página vão no slot `<:janelas>`. O `comum.js` é sempre carregado
   antes do `script` da página, porque os scripts das páginas usam funções dele.
 
-      <Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:salas} script="sala.js">
+      <Layouts.app
+        flash={@flash}
+        usuario_atual={@usuario_atual}
+        total_salas={@total_salas}
+        ativo={:salas}
+        script="sala.js"
+      >
         <h1>Conteúdo da página</h1>
 
         <:janelas>
@@ -30,10 +36,16 @@ defmodule NexoFocoWeb.Layouts do
       </Layouts.app>
 
   Valores de `ativo`: `:dashboard`, `:salas`, `:historico`, `:estatisticas`
-  e `:configuracoes`.
+  e `:configuracoes`. `@usuario_atual` e `@total_salas` vêm de
+  `NexoFocoWeb.UsuarioAtual`, em todas as páginas internas.
   """
   attr :flash, :map, required: true, doc: "as mensagens flash"
   attr :usuario_atual, Usuario, required: true
+
+  attr :total_salas, :integer,
+    default: nil,
+    doc: "o número ao lado de \"Minhas salas\" no menu; sem número, se for nil ou 0"
+
   attr :ativo, :atom, default: nil, doc: "item do menu marcado como ativo"
   attr :script, :string, default: nil, doc: "script da página, em priv/static/js"
 
@@ -86,7 +98,11 @@ defmodule NexoFocoWeb.Layouts do
             cx="9"
             cy="7"
             r="4"
-          /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg><span>Minhas salas</span><span class="nav-count">3</span></a>
+          /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg><span>Minhas salas</span><span
+            :if={@total_salas not in [nil, 0]}
+            class="nav-count"
+            id="total-salas"
+          >{@total_salas}</span></a>
           <a class={["nav-item", @ativo == :historico && "active"]} href={~p"/historico"}><svg
             class="icon"
             viewBox="0 0 24 24"

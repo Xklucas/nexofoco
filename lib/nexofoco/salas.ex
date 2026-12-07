@@ -73,6 +73,21 @@ defmodule NexoFoco.Salas do
   carregados, para o cartão da sala mostrar quem estuda nela.
   """
   def listar_salas(%Usuario{} = usuario) do
+    Repo.all(
+      from sala in salas_de(usuario),
+        order_by: [desc: sala.inserted_at, desc: sala.id],
+        preload: [:anfitriao, sessoes: :participantes]
+    )
+  end
+
+  @doc """
+  Quantas salas `usuario` tem, contadas como em `listar_salas/1`. É o número ao lado
+  de "Minhas salas" no menu.
+  """
+  def contar_salas(%Usuario{} = usuario), do: Repo.aggregate(salas_de(usuario), :count)
+
+  # As salas que a pessoa criou ou em que já estudou alguma sessão
+  defp salas_de(usuario) do
     salas_em_que_estudou =
       from s in Sessao,
         join: p in Participacao,
@@ -80,11 +95,7 @@ defmodule NexoFoco.Salas do
         where: p.usuario_id == ^usuario.id,
         select: s.sala_id
 
-    Repo.all(
-      from sala in Sala,
-        where: sala.anfitriao_id == ^usuario.id or sala.id in subquery(salas_em_que_estudou),
-        order_by: [desc: sala.inserted_at, desc: sala.id],
-        preload: [:anfitriao, sessoes: :participantes]
-    )
+    from sala in Sala,
+      where: sala.anfitriao_id == ^usuario.id or sala.id in subquery(salas_em_que_estudou)
   end
 end

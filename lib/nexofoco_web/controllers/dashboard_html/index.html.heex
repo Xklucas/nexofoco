@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:dashboard}>
+<Layouts.app
+  flash={@flash}
+  usuario_atual={@usuario_atual}
+  total_salas={@total_salas}
+  ativo={:dashboard}
+>
   <div class="page-heading">
     <div>
       <h1>Olá, {primeiro_nome(@usuario_atual)}<span class="greeting-dot">.</span></h1>
