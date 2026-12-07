@@ -1072,6 +1072,16 @@ input[type=number]::-webkit-inner-spin-button{
 .empty-state .btn{
   margin-top:5px
 }
+/* Página de erro (error_html/erro.html.heex): o aviso no meio da tela */
+.error-page{
+  display:grid;
+  place-items:center;
+  min-height:100vh;
+  padding:22px
+}
+.error-page .empty-state{
+  width:min(100%,460px)
+}
 .dashboard-bottom .empty-state{
   padding:24px 15px;
   border:0;
