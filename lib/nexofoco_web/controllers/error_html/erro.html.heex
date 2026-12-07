@@ -1,0 +1,26 @@
+<%!-- A página de erro (NexoFocoWeb.ErrorHTML). É um documento completo, porque os
+     erros são mostrados sem layout. --%>
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NexoFoco · {@titulo}</title>
+    <link rel="icon" href={~p"/images/favicon.svg"} type="image/svg+xml" />
+    <link rel="stylesheet" href={~p"/css/style.css"} />
+  </head>
+  <body>
+    <main class="error-page" id="pagina-erro">
+      <div class="empty-state">
+        <span class="empty-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle
+          cx="12"
+          cy="12"
+          r="9"
+        /><path d="M12 8v5m0 3h.01" /></svg></span>
+        <h3>{@titulo}</h3>
+        <p>{@texto}</p>
+        <a href={~p"/dashboard"} class="btn btn-primary">Voltar ao início</a>
+      </div>
+    </main>
+  </body>
+</html>

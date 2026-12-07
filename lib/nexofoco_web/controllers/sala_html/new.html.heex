@@ -1,4 +1,10 @@
-<Layouts.app flash={@flash} usuario_atual={@usuario_atual} ativo={:salas} script="criar.js">
+<Layouts.app
+  flash={@flash}
+  usuario_atual={@usuario_atual}
+  total_salas={@total_salas}
+  ativo={:salas}
+  script="criar.js"
+>
   <a href={~p"/salas"} class="back-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg>Minhas salas</a>
   <div class="page-heading">
     <div>

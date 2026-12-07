@@ -61,6 +61,13 @@ defmodule NexoFocoWeb.SessaoControllerTest do
       %{bia: bia, sessao: sessao}
     end
 
+    test "quem não participou da sessão recebe 404, mesmo sabendo o id", %{sessao: sessao} do
+      caio = usuario_fixture(nome: "Caio Reis")
+      conn = init_test_session(build_conn(), usuario_autenticado_id: caio.id)
+
+      assert_error_sent 404, fn -> get(conn, ~p"/historico/#{sessao.id}") end
+    end
+
     test "mostra o resumo com Histórico ativo no menu", %{conn: conn, sessao: sessao} do
       html = conn |> get(~p"/historico/#{sessao.id}") |> html_response(200)
 

@@ -23,6 +23,27 @@ defmodule NexoFocoWeb.SalaControllerTest do
       assert html =~ ~s(class="nav-item active" href="/salas")
     end
 
+    test "o menu mostra quantas salas a pessoa tem, e nada quando não tem", ctx do
+      contagem = fn ->
+        ctx.conn
+        |> get(~p"/salas")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("#total-salas")
+        |> LazyHTML.text()
+      end
+
+      assert contagem.() == ""
+
+      # Uma sala que a Ana criou e uma em que ela estudou; a da Bia sozinha não conta
+      bia = usuario_fixture()
+      sala_fixture(anfitriao: ctx.ana)
+      sessao_fixture(sala_fixture(anfitriao: bia), participantes: [ctx.ana.id])
+      sala_fixture(anfitriao: bia)
+
+      assert contagem.() == "2"
+    end
+
     test "para quem ainda não tem salas, mostra o estado vazio", %{conn: conn} do
       pagina = conn |> get(~p"/salas") |> html_response(200) |> LazyHTML.from_document()
 
