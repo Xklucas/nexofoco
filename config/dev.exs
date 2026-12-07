@@ -16,10 +16,21 @@ config :nexofoco, NexoFoco.Repo,
 # The watchers configuration can be used to run external
 # watchers to your application. For example, we can use it
 # to bundle .js and .css sources.
+#
+# Por padrão, o servidor só atende este computador (127.0.0.1). Para abrir o site em
+# outras máquinas da mesma rede, como no teste com duas pessoas, rode com
+# PHX_IP=0.0.0.0 (veja "Usar em duas máquinas" no README).
+ip_do_servidor =
+  with texto when texto not in [nil, ""] <- System.get_env("PHX_IP"),
+       {:ok, ip} <- :inet.parse_address(String.to_charlist(texto)) do
+    ip
+  else
+    texto when texto in [nil, ""] -> {127, 0, 0, 1}
+    {:error, _} -> raise "PHX_IP precisa ser um endereço IP, como 0.0.0.0 ou 127.0.0.1"
+  end
+
 config :nexofoco, NexoFocoWeb.Endpoint,
-  # Binding to loopback ipv4 address prevents access from other machines.
-  # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
-  http: [ip: {127, 0, 0, 1}],
+  http: [ip: ip_do_servidor],
   check_origin: false,
   code_reloader: true,
   debug_errors: true,
