@@ -8,6 +8,7 @@ defmodule NexoFocoWeb.SalaControllerTest do
   alias NexoFoco.Repo
   alias NexoFoco.SalaAoVivo
   alias NexoFoco.Salas.Sala
+  alias NexoFocoWeb.Presence
 
   # As páginas de salas exigem login: aqui é a Ana, posta na sessão do navegador
   setup %{conn: conn} do
@@ -102,6 +103,32 @@ defmodule NexoFocoWeb.SalaControllerTest do
       badge = LazyHTML.query(pagina, "#lista-salas .room-card.sala-concluida .badge")
 
       assert LazyHTML.text(badge) == "Concluída"
+    end
+
+    # Quem abre a sala depois do fim da sessão (pelo "Voltar" do navegador, saindo do
+    # resumo, ou pelo cartão) abre o lobby de novo, e o processo fica aberto depois
+    # que a pessoa sai. Um lobby vazio não esconde que a sala já teve sessão.
+    test "a sala com sessão gravada e o lobby aberto, mas vazio, continua em Concluída", ctx do
+      sala = sala_fixture(anfitriao: ctx.ana)
+      sessao_fixture(sala, participantes: [ctx.ana.id])
+      start_supervised!({SalaAoVivo, sala: sala})
+
+      pagina = ctx.conn |> get(~p"/salas") |> html_response(200) |> LazyHTML.from_document()
+      badge = LazyHTML.query(pagina, "#lista-salas .room-card.sala-concluida .badge")
+
+      assert LazyHTML.text(badge) == "Concluída"
+    end
+
+    test "a sala com alguém esperando no lobby aparece em No lobby", ctx do
+      sala = sala_fixture(anfitriao: ctx.ana)
+      sessao_fixture(sala, participantes: [ctx.ana.id])
+      start_supervised!({SalaAoVivo, sala: sala})
+      {:ok, _ref} = Presence.entrar(sala.codigo, ctx.ana)
+
+      pagina = ctx.conn |> get(~p"/salas") |> html_response(200) |> LazyHTML.from_document()
+      badge = LazyHTML.query(pagina, "#lista-salas .room-card.sala-lobby .badge")
+
+      assert LazyHTML.text(badge) == "No lobby"
     end
   end
 

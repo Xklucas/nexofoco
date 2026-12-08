@@ -6,6 +6,7 @@ defmodule NexoFocoWeb.SalaHTMLTest do
   alias NexoFoco.Salas
   alias NexoFoco.Salas.Sala
   alias NexoFoco.Sessoes.Sessao
+  alias NexoFocoWeb.Presence
   alias NexoFocoWeb.SalaHTML
 
   # O formulário como o template recebe: o changeset depois de uma tentativa de gravar
@@ -88,13 +89,18 @@ defmodule NexoFocoWeb.SalaHTMLTest do
       assert SalaHTML.situacao(sala) == %{classe: "sala-concluida", texto: "Concluída"}
     end
 
-    test "acompanha a fase do processo da sala ao vivo" do
+    test "acompanha a fase do processo da sala ao vivo e quem está no lobby" do
       sala = sala(sessoes: [sessao_com([])])
       # No fim, a sala "grava" sem o banco, como em sala_ao_vivo_test.exs
       gravar = fn _sala, _resultado -> {:ok, %Sessao{id: 1}} end
       pid = start_supervised!({SalaAoVivo, sala: sala, gravar: gravar})
 
-      # Com o processo no lobby, a sala está no lobby, mesmo já tendo tido sessão
+      # Alguém abriu a sala depois da última sessão e já saiu: o processo ficou aberto
+      # no lobby, sem ninguém. A sala continua concluída.
+      assert SalaHTML.situacao(sala) == %{classe: "sala-concluida", texto: "Concluída"}
+
+      # Com alguém esperando, a sala está no lobby, mesmo já tendo tido sessão
+      {:ok, _ref} = Presence.entrar(sala.codigo, sala.anfitriao)
       assert SalaHTML.situacao(sala) == %{classe: "sala-lobby", texto: "No lobby"}
 
       # Só a anfitriã está na sala: basta ela estar pronta para começar
