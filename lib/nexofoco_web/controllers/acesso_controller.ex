@@ -5,9 +5,16 @@ defmodule NexoFocoWeb.AcessoController do
   use NexoFocoWeb, :controller
 
   alias NexoFoco.Contas
+  alias NexoFoco.Contas.Usuario
   alias NexoFocoWeb.UsuarioAtual
   alias Phoenix.Component
   alias Plug.CSRFProtection
+
+  # Quem já está logado não precisa da tela de acesso: abrir o site numa aba nova
+  # (http://localhost:4000) leva direto ao dashboard, em vez de pedir o login de novo.
+  def new(%Plug.Conn{assigns: %{usuario_atual: %Usuario{}}} = conn, _params) do
+    redirect(conn, to: ~p"/dashboard")
+  end
 
   def new(conn, %{"modo" => "criar"}), do: renderizar_formulario(conn, :criar)
   def new(conn, _params), do: renderizar_formulario(conn, :entrar)
