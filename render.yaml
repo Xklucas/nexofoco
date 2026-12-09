@@ -1,0 +1,37 @@
+# Blueprint do Render: o servidor do NexoFoco e o banco Postgres, os dois no plano
+# grátis. O passo a passo está no README, em "Publicar no Render".
+#
+# Limites do plano grátis: o servidor dorme depois de 15 minutos sem acesso e leva
+# cerca de 1 minuto para acordar; o banco expira 30 dias depois de criado.
+
+services:
+  - type: web
+    name: nexofoco
+    runtime: docker
+    plan: free
+    # A região mais perto do Brasil. O banco precisa estar na mesma.
+    region: virginia
+    healthCheckPath: /
+    # Sem deploy automático: depois de um merge na main, use "Manual Deploy" no painel
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexofoco-db
+          property: connectionString
+      # Gere com `mix phx.gen.secret` e cole quando o painel pedir. O valor que o
+      # Render gera sozinho (generateValue) é curto demais: o Phoenix exige 64 bytes.
+      - key: SECRET_KEY_BASE
+        sync: false
+      # Cria as contas, as salas e o histórico de exemplo ao subir (sem duplicar)
+      - key: SEMEAR_EXEMPLOS
+        value: "true"
+
+databases:
+  - name: nexofoco-db
+    plan: free
+    region: virginia
+    databaseName: nexofoco
+    user: nexofoco
+    # Só o servidor do Render acessa o banco, pela rede interna
+    ipAllowList: []

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Sobe o NexoFoco em produção (é o CMD do Dockerfile): aplica as migrations, carrega
+# os dados de exemplo se SEMEAR_EXEMPLOS=true e liga o servidor.
+set -eu
+
+cd -P -- "$(dirname -- "$0")"
+
+./migrate
+
+if [ "${SEMEAR_EXEMPLOS:-false}" = "true" ]; then
+  ./nexofoco eval NexoFoco.Release.seed
+fi
+
+exec ./server
