@@ -192,6 +192,8 @@
         data-restante={@contagem.restante}
         data-duracao={@contagem.duracao}
         data-pausada={to_string(@contagem.pausada)}
+        data-fase={@estado.fase}
+        data-nome-sala={@sala.nome}
       >
         <svg viewBox="0 0 320 320" aria-hidden="true"><circle
           class="ring-track"
@@ -216,7 +218,9 @@
         </div>
       </div>
       <script :type={Phoenix.LiveView.ColocatedHook} name=".Contagem">
-        // Desenha a contagem do relógio: o número (#relogio) e o anel (#anel).
+        // Desenha a contagem do relógio: o número (#relogio), o anel (#anel) e, durante
+        // a sessão, o título da aba ("24:13 · Foco · Nome da sala"), para quem está em
+        // outra aba ver quanto falta.
         //
         // O tempo vem do servidor, nos data-* deste elemento: quanto falta para a fase
         // acabar (data-restante, em milissegundos), quanto ela dura (data-duracao) e se
@@ -226,6 +230,9 @@
         // Comprimento da borda do anel (2 × 3,14 × raio 143), o mesmo do CSS
         const CIRCUNFERENCIA = 898.5;
 
+        // O nome de cada fase no título da aba (data-fase); nas outras, o título normal
+        const FASES_NO_TITULO = { foco: "Foco", intervalo: "Intervalo" };
+
         function doisDigitos(numero) {
           return String(numero).padStart(2, "0");
         }
@@ -234,6 +241,8 @@
           mounted() {
             this.relogio = this.el.querySelector("#relogio");
             this.anel = this.el.querySelector("#anel");
+            // O título que a página trouxe ("NexoFoco · Nome da sala"), para voltar a ele
+            this.tituloDaPagina = document.title;
             this.sincronizar();
             // Quatro vezes por segundo, para o número trocar perto da hora certa
             this.cronometro = setInterval(() => this.desenhar(), 250);
@@ -251,6 +260,7 @@
 
           destroyed() {
             clearInterval(this.cronometro);
+            document.title = this.tituloDaPagina;
           },
 
           chave() {
@@ -281,8 +291,26 @@
           desenhar() {
             const restante = this.restante();
             const segundos = Math.ceil(restante / 1000);
-            this.relogio.textContent = doisDigitos(Math.floor(segundos / 60)) + ":" + doisDigitos(segundos % 60);
+            const texto = doisDigitos(Math.floor(segundos / 60)) + ":" + doisDigitos(segundos % 60);
+            this.relogio.textContent = texto;
             this.anel.style.strokeDashoffset = CIRCUNFERENCIA * (1 - restante / this.duracao);
+            this.mostrarNoTitulo(texto);
+          },
+
+          // data-fase é lido a cada vez, e não só ao sincronizar, porque chega no mesmo
+          // patch que os outros data-*. Só troca o título quando ele muda de fato.
+          mostrarNoTitulo(texto) {
+            const fase = FASES_NO_TITULO[this.el.dataset.fase];
+            let titulo = this.tituloDaPagina;
+
+            if (fase !== undefined) {
+              const rotulo = this.pausada ? "Pausado" : fase;
+              titulo = texto + " · " + rotulo + " · " + this.el.dataset.nomeSala;
+            }
+
+            if (document.title !== titulo) {
+              document.title = titulo;
+            }
           }
         };
       </script>

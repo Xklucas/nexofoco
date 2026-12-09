@@ -28,11 +28,21 @@ defmodule NexoFocoWeb.SalaLive do
   Quando a sessão termina, pelo fim do último ciclo ou porque o anfitrião encerrou,
   o processo da sala grava o resultado e manda o último aviso, com o id da sessão
   gravada. Cada aba que recebe esse aviso vai para o resumo (`/historico/:id`), então
-  todos chegam ao mesmo resumo, sem ninguém precisar clicar.
+  todos chegam ao mesmo resumo, sem ninguém precisar clicar. No fim do último ciclo,
+  a aba espera um pouco antes de ir (`@espera_do_resumo_ms`), mostrando a sessão
+  concluída enquanto toca o som do fim.
 
   O `sala.js` cuida do quadro "Atividade" e das janelas. A LiveView avisa o script
   com `push_event`: `atividade` (um acontecimento para o quadro) e `meta_adicionada`
   (limpa o campo da meta).
+
+  ## Avisos de fim de fase
+
+  Quando o tempo de uma fase acaba, cada aba recebe `fim_da_fase`, e o
+  `assets/js/avisos.js` toca um som e, se a pessoa estiver em outra aba ou em outro
+  programa, mostra uma notificação. O aviso vem desta mensagem do processo, e não da
+  contagem do navegador, porque o navegador atrasa os timers das abas em segundo
+  plano. No fim do último ciclo chega `fim_da_sessao`, com um som próprio.
   """
   use NexoFocoWeb, :live_view
 
@@ -40,6 +50,16 @@ defmodule NexoFocoWeb.SalaLive do
   alias NexoFoco.Salas
   alias NexoFocoWeb.Presence
   alias Phoenix.Socket.Broadcast
+
+  # Quanto a aba fica na sala depois do fim do último ciclo, antes de ir para o resumo:
+  # o tempo do som do fim tocar inteiro. Trocar de página antes cortaria o som, e a
+  # página nova não pode tocar sozinha (o navegador só deixa tocar som numa página
+  # depois de um clique nela). Nos testes é 0 (config/test.exs).
+  @espera_do_resumo_ms Application.compile_env(
+                         :nexofoco,
+                         [__MODULE__, :espera_do_resumo_ms],
+                         2_000
+                       )
 
   @impl true
   def mount(%{"codigo" => codigo}, _session, socket) do
@@ -213,8 +233,19 @@ defmodule NexoFocoWeb.SalaLive do
 
   # O último aviso da sala: a sessão terminou, e o processo já gravou o resultado e
   # parou. Todo mundo vai para o resumo da sessão gravada.
-  def handle_info({:sala_ao_vivo, _evento, %SalaAoVivo{fase: fase} = estado}, socket)
-      when fase in [:concluida, :encerrada] do
+  #
+  # No fim do último ciclo, a aba avisa (som e notificação) e mostra a sessão
+  # concluída por um instante antes de ir. Se o anfitrião encerrou, vai na hora.
+  def handle_info({:sala_ao_vivo, _evento, %SalaAoVivo{fase: :concluida} = estado}, socket) do
+    Process.send_after(self(), {:ir_para_o_resumo, estado}, @espera_do_resumo_ms)
+    {:noreply, socket |> avisar_fim_da_sessao(estado) |> assign_estado(estado)}
+  end
+
+  def handle_info({:sala_ao_vivo, _evento, %SalaAoVivo{fase: :encerrada} = estado}, socket) do
+    {:noreply, ir_para_o_resumo(socket, estado)}
+  end
+
+  def handle_info({:ir_para_o_resumo, estado}, socket) do
     {:noreply, ir_para_o_resumo(socket, estado)}
   end
 
@@ -224,6 +255,7 @@ defmodule NexoFocoWeb.SalaLive do
       socket
       |> avisar_metas_concluidas(socket.assigns.estado, estado)
       |> avisar_relogio(evento, estado)
+      |> avisar_fim_da_fase(evento, estado)
       |> assign_estado(estado)
 
     {:noreply, socket}
@@ -263,6 +295,41 @@ defmodule NexoFocoWeb.SalaLive do
 
   defp texto_da_troca(%{fase: :intervalo}), do: "Intervalo iniciado."
   defp texto_da_troca(%{fase: :foco, ciclo: ciclo}), do: "Ciclo #{ciclo} iniciado."
+
+  # O tempo da fase acabou: som e notificação em cada aba (assets/js/avisos.js).
+  # Pausar e pular não avisam, porque foi alguém da sala que clicou.
+  defp avisar_fim_da_fase(socket, :fase_mudou, %{fase: fase} = estado)
+       when fase in [:foco, :intervalo] do
+    push_event(socket, "fim_da_fase", aviso_de_fase(estado))
+  end
+
+  defp avisar_fim_da_fase(socket, _evento, _estado), do: socket
+
+  defp aviso_de_fase(%{fase: :intervalo, sala: sala}) do
+    %{
+      som: "intervalo",
+      titulo: "Fim do foco",
+      corpo: "Hora do intervalo de #{sala.intervalo_min} min em #{sala.nome}."
+    }
+  end
+
+  defp aviso_de_fase(%{fase: :foco, ciclo: ciclo, sala: sala}) do
+    %{
+      som: "foco",
+      titulo: "Fim do intervalo",
+      corpo: "Ciclo #{ciclo} de #{sala.ciclos} em #{sala.nome}: hora de voltar ao foco."
+    }
+  end
+
+  # Só quando o grupo chega ao fim do último ciclo. Se o anfitrião encerra antes, foi
+  # um clique, como pausar e pular.
+  defp avisar_fim_da_sessao(socket, %{sala: sala}) do
+    push_event(socket, "fim_da_sessao", %{
+      som: "fim",
+      titulo: "Sessão concluída",
+      corpo: "Fim do último ciclo em #{sala.nome}. O resumo da sessão vai abrir."
+    })
+  end
 
   defp avisar_atividade(socket, texto, estado) do
     push_event(socket, "atividade", %{texto: texto, momento: momento_da_sessao(estado)})

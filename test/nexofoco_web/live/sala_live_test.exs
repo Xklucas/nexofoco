@@ -437,6 +437,9 @@ defmodule NexoFocoWeb.SalaLiveTest do
       for view <- [view_ana, view_bia] do
         assert atributo(view, "#contagem", "data-fim") == fim
         assert atributo(view, "#contagem", "data-pausada") == "false"
+        # A fase e o nome da sala, para o título da aba
+        assert atributo(view, "#contagem", "data-fase") == "foco"
+        assert atributo(view, "#contagem", "data-nome-sala") == "Estruturas de Dados"
         # 50 minutos de foco
         assert atributo(view, "#contagem", "data-duracao") == "3000000"
 
@@ -516,6 +519,8 @@ defmodule NexoFocoWeb.SalaLiveTest do
         assert atributo(view, "#contagem", "data-duracao") == "300000"
         assert_push_event(view, "atividade", %{texto: "Fase pulada."})
         assert_push_event(view, "atividade", %{texto: "Intervalo iniciado."})
+        # Alguém clicou: não é o tempo que acabou, então não há som nem notificação
+        refute_push_event(view, "fim_da_fase", %{})
       end
 
       view_ana |> element("#confirmar-pular") |> render_click()
@@ -547,6 +552,51 @@ defmodule NexoFocoWeb.SalaLiveTest do
       end
     end
 
+    test "o fim de cada fase pelo horário avisa todas as abas, até o fim da sessão", ctx do
+      # Dois ciclos de foco e um intervalo de 1 minuto, que duram 60 ms cada
+      sala =
+        sala_fixture(
+          nome: "Cálculo",
+          foco_min: 1,
+          intervalo_min: 1,
+          ciclos: 2,
+          anfitriao: ctx.ana
+        )
+
+      on_exit(fn -> fechar_sala(sala.codigo) end)
+      start_supervised!({SalaAoVivo, sala: sala, ms_por_minuto: 60})
+
+      {view_ana, view_bia} = comecar_sessao(ctx, sala)
+
+      for view <- [view_ana, view_bia] do
+        assert_push_event(
+          view,
+          "fim_da_fase",
+          %{
+            som: "intervalo",
+            titulo: "Fim do foco",
+            corpo: "Hora do intervalo de 1 min em Cálculo."
+          },
+          1_000
+        )
+
+        assert_push_event(
+          view,
+          "fim_da_fase",
+          %{
+            som: "foco",
+            titulo: "Fim do intervalo",
+            corpo: "Ciclo 2 de 2 em Cálculo: hora de voltar ao foco."
+          },
+          1_000
+        )
+
+        # O último aviso chega antes de a aba ir para o resumo
+        assert_push_event(view, "fim_da_sessao", %{som: "fim", titulo: "Sessão concluída"}, 1_000)
+        assert {"/historico/" <> _id, _flash} = assert_redirect(view, 1_000)
+      end
+    end
+
     test "fora da sessão, os comandos do relógio mostram um aviso", ctx do
       view = abrir_aba(ctx.ana, ctx.sala)
 
@@ -574,6 +624,8 @@ defmodule NexoFocoWeb.SalaLiveTest do
       for view <- [view_ana, view_bia] do
         assert {^caminho, flash} = assert_redirect(view)
         assert flash["info"] =~ "Sessão encerrada."
+        # Encerrar antes é um clique do anfitrião: sem o som do fim da sessão
+        refute_push_event(view, "fim_da_sessao", %{})
       end
 
       sessao = Sessoes.buscar_sessao!(ctx.ana, id)
