@@ -21,6 +21,14 @@ defmodule NexoFocoWeb.AcessoControllerTest do
       refute html =~ ~s(id="sidebar")
     end
 
+    test "quem já está logado vai direto para o dashboard", %{conn: conn} do
+      usuario = usuario_fixture()
+      conn = init_test_session(conn, usuario_autenticado_id: usuario.id)
+
+      assert conn |> get(~p"/") |> redirected_to() == ~p"/dashboard"
+      assert conn |> get(~p"/?modo=criar") |> redirected_to() == ~p"/dashboard"
+    end
+
     test "mostra o formulário de cadastro com CSRF na aba Criar conta", %{conn: conn} do
       html = conn |> get(~p"/?modo=criar") |> html_response(200)
 
@@ -95,6 +103,14 @@ defmodule NexoFocoWeb.AcessoControllerTest do
       assert html =~ "Login realizado com sucesso."
     end
 
+    test "a sessão continua depois de fechar o navegador, por 30 dias", %{conn: conn} do
+      usuario = usuario_fixture()
+      conn = post(conn, ~p"/acesso", %{"email" => usuario.email, "senha" => "12345678"})
+
+      # Com max_age, o navegador guarda o cookie em disco em vez de apagá-lo ao fechar
+      assert conn.resp_cookies["_nexofoco_key"].max_age == 30 * 24 * 60 * 60
+    end
+
     test "mostra o erro de senha inválida sem iniciar sessão", %{conn: conn} do
       usuario = usuario_fixture()
       conn = post(conn, ~p"/acesso", %{"email" => usuario.email, "senha" => "senha-errada"})
@@ -136,6 +152,8 @@ defmodule NexoFocoWeb.AcessoControllerTest do
       assert conn.method == "DELETE"
       assert redirected_to(conn, 303) == ~p"/"
       assert get_session(conn, :usuario_autenticado_id) == nil
+      # O cookie de 30 dias é apagado na hora (max_age 0)
+      assert conn.resp_cookies["_nexofoco_key"].max_age == 0
       assert conn |> get(~p"/dashboard") |> redirected_to() == ~p"/"
     end
   end

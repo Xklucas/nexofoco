@@ -31,7 +31,7 @@ O público principal são estudantes do ensino médio, técnico e superior, alé
 
 ## Funcionalidades
 
-- **Cadastro e login**, com a senha guardada só como hash.
+- **Cadastro e login**, com a senha guardada só como hash. O login vale por 30 dias, mesmo fechando o navegador, até a pessoa clicar em Sair. Quem já está logado e abre o site vai direto para a visão geral.
 - **Visão geral (dashboard):** as salas e as sessões mais recentes, os números da semana e o atalho para entrar com um código.
 - **Criar sala:** nome, tema, tempo de foco e de intervalo e número de ciclos. O código de convite é sorteado pelo servidor.
 - **Entrar por código**, com o código digitado em maiúsculas ou minúsculas.

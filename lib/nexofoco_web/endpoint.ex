@@ -4,11 +4,15 @@ defmodule NexoFocoWeb.Endpoint do
   # The session will be stored in the cookie and signed,
   # this means its contents can be read but not tampered with.
   # Set :encryption_salt if you would also like to encrypt it.
+  # O cookie de sessão vale por 30 dias a partir do login. Sem max_age, ele seria um
+  # cookie "da sessão do navegador": sumiria ao fechar o navegador (ou a última aba),
+  # e a pessoa teria de entrar de novo. O botão Sair continua apagando o cookie na hora.
   @session_options [
     store: :cookie,
     key: "_nexofoco_key",
     signing_salt: "mdav7LDt",
-    same_site: "Lax"
+    same_site: "Lax",
+    max_age: 60 * 60 * 24 * 30
   ]
 
   socket "/live", Phoenix.LiveView.Socket,
