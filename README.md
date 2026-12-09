@@ -37,6 +37,7 @@ O público principal são estudantes do ensino médio, técnico e superior, alé
 - **Entrar por código**, com o código digitado em maiúsculas ou minúsculas.
 - **Lobby:** quem está na sala, as metas de cada pessoa e quem está pronto. Só o anfitrião começa, e só quando todos estão prontos.
 - **Sessão sincronizada:** a mesma fase, o mesmo ciclo e o mesmo tempo para todos. Pausar, retomar e pular valem para o grupo, e só o anfitrião encerra.
+- **Avisos de fim de fase:** quando o foco ou o intervalo acaba, a sala toca um som e, se a pessoa estiver em outra aba ou em outro programa, mostra uma notificação. O título da aba mostra o tempo que falta.
 - **Presença em tempo real:** entradas e saídas aparecem sem recarregar a página.
 - **Metas:** cada pessoa marca as suas durante a sessão, e o grupo acompanha o progresso.
 - **Recuperação de conexão:** recarregar a página ou perder a conexão volta ao tempo certo, sem reiniciar o cronômetro.
@@ -282,9 +283,11 @@ O [guia de desenvolvimento](docs/desenvolvimento.md) tem as rotas, o contrato da
 - O estado da sessão em andamento fica na memória do servidor. Se o servidor reiniciar no meio de uma sessão, ela se perde; só as sessões terminadas são gravadas.
 - O processo de uma sala só para no fim de uma sessão. Uma sala que fica no lobby, ou uma sessão pausada que todos abandonam, continua aberta até o servidor reiniciar.
 - O quadro "Atividade" da sala fica só no navegador de cada pessoa: recarregar a página o esvazia.
+- Os navegadores só deixam a sala tocar som depois de a pessoa clicar ou apertar uma tecla nela. Quem recarrega a página precisa interagir de novo. As notificações só aparecem para quem aceitou a permissão que o navegador pede na primeira interação.
+- Numa aba que está em segundo plano há mais de 5 minutos, o navegador pode atualizar o tempo do título só uma vez por minuto. O aviso de fim de fase não atrasa, porque vem do servidor.
 - Não há recuperação de senha nem confirmação de e-mail.
 - O projeto está configurado para rodar em desenvolvimento; não foi publicado em produção.
-- Áudio, vídeo, chat, aplicativo móvel e integrações externas ficam fora do escopo.
+- Chamadas de áudio e vídeo, chat, aplicativo móvel e integrações externas ficam fora do escopo.
 
 ## Equipe
 

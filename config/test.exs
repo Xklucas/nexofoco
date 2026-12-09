@@ -3,6 +3,9 @@ import Config
 # Nos testes o hash de senha usa 1 rodada em vez de 160 mil: fica inseguro, mas rápido.
 config :pbkdf2_elixir, :rounds, 1
 
+# A sala vai para o resumo sem esperar o som do fim da sessão
+config :nexofoco, NexoFocoWeb.SalaLive, espera_do_resumo_ms: 0
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used

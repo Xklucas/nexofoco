@@ -24,6 +24,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/nexofoco"
 import topbar from "../vendor/topbar"
+import {avisar, prepararAvisos} from "./avisos"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
@@ -39,6 +40,19 @@ window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 // connect if there are any LiveViews on the page
 liveSocket.connect()
+
+// Avisos de fim de fase da sala (veja avisos.js e SalaLive)
+window.addEventListener("phx:fim_da_fase", e => avisar(e.detail))
+window.addEventListener("phx:fim_da_sessao", e => avisar(e.detail))
+
+// Na sala, cada clique ou tecla libera o som e, na primeira vez, pede permissão para notificar
+for (const interacao of ["pointerdown", "keydown", "click"]) {
+  document.addEventListener(interacao, () => {
+    if (document.getElementById("contagem") !== null) {
+      prepararAvisos()
+    }
+  })
+}
 
 // expose liveSocket on window for web console debug logs and latency simulation:
 // >> liveSocket.enableDebug()
