@@ -1402,12 +1402,7 @@ input[type=number]::-webkit-inner-spin-button{
 .join-card .btn{
   min-height:36px;
   padding:8px 15px;
-  font-size:11px;
-  justify-content:space-between
-}
-.join-card .btn .icon{
-  width:14px;
-  height:14px
+  font-size:11px
 }
 .join-footnote{
   display:flex;
